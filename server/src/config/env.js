@@ -1,0 +1,71 @@
+import { GOOGLE_ENDPOINTS } from '../services/googleApi.js';
+
+const SAME_SITE_VALUES = ['lax', 'strict', 'none'];
+
+/** Google is optional. Without it, email registration and lead tracking still work. */
+function loadGoogle(env, problems) {
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = env;
+  if (!clientId && !clientSecret) return null;
+  if (!clientId || !clientSecret) {
+    problems.push('Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither.');
+  }
+  const appUrl = (env.APP_URL || '').replace(/\/$/, '');
+  if (!/^https?:\/\/[^/]+$/.test(appUrl)) {
+    problems.push('APP_URL must be the address people open, such as http://localhost:5173.');
+  }
+  const redirectUri = env.GOOGLE_REDIRECT_URI || `${appUrl}/api/google/callback`;
+  return { clientId, clientSecret, appUrl, redirectUri, endpoints: GOOGLE_ENDPOINTS };
+}
+
+/** Reads and validates configuration once, so a bad deployment fails at startup. */
+export function loadConfig(env = process.env) {
+  const isProduction = env.NODE_ENV === 'production';
+  const problems = [];
+
+  if (!env.MONGODB_URI) problems.push('MONGODB_URI is required.');
+  if (!env.JWT_SECRET || env.JWT_SECRET.length < 32) {
+    problems.push('JWT_SECRET is required and must be at least 32 characters.');
+  }
+
+  const cookieSameSite = (env.COOKIE_SAMESITE || 'lax').toLowerCase();
+  if (!SAME_SITE_VALUES.includes(cookieSameSite)) {
+    problems.push(`COOKIE_SAMESITE must be one of: ${SAME_SITE_VALUES.join(', ')}.`);
+  }
+  if (cookieSameSite === 'none' && !isProduction) {
+    problems.push('COOKIE_SAMESITE=none needs secure cookies, so NODE_ENV must be production.');
+  }
+
+  const clientOrigins = (env.CLIENT_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+  if (clientOrigins.includes('*')) {
+    problems.push('CLIENT_ORIGIN must list exact origins; a wildcard is not allowed.');
+  }
+
+  const port = Number(env.PORT || 4000);
+  if (!Number.isInteger(port) || port < 0) problems.push('PORT must be a number.');
+  const trustProxy = Number(env.TRUST_PROXY || 0);
+  if (!Number.isInteger(trustProxy) || trustProxy < 0) {
+    problems.push('TRUST_PROXY must be the number of proxies in front of the API.');
+  }
+
+  const google = loadGoogle(env, problems);
+
+  if (problems.length) {
+    throw new Error(`Invalid configuration:\n- ${problems.join('\n- ')}\nSee .env.example.`);
+  }
+
+  return {
+    isProduction,
+    port,
+    trustProxy,
+    clientOrigins,
+    cookieSameSite,
+    mongoUri: env.MONGODB_URI,
+    jwtSecret: env.JWT_SECRET,
+    sessionDays: 7,
+    authRateLimit: 20,
+    google,
+  };
+}

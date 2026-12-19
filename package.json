@@ -1,0 +1,25 @@
+{
+  "name": "leadloop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Inquiry and follow-up tracker for small service businesses",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "dev:lan": "concurrently -k -n api,web -c blue,green \"npm run dev -w server\" \"npm run dev -w client -- --host\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "seed": "npm run seed -w server",
+    "test": "npm run test -w server && npm run test -w client"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
