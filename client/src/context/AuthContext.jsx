@@ -30,6 +30,9 @@ export function AuthProvider({ children }) {
     () => ({
       ...state,
       restore,
+      updateUser: setUser,
+      signedOutElsewhere: () => setUser(null),
+      join: async (body) => setUser(await api.join(body)),
       restoreUser: async () => setUser(await api.me()),
       signIn: async (body) => setUser(await api.login(body)),
       register: async (body) => setUser(await api.register(body)),

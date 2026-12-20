@@ -1,6 +1,8 @@
 // The only module that talks to Google. Uses the stable v4.9 reviews API; its replacement
 // (businessprofilereviews.googleapis.com) is still v1alpha.
 
+import { ApiError } from '../utils/errors.js';
+
 export const GOOGLE_ENDPOINTS = {
   authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
   token: 'https://oauth2.googleapis.com/token',
@@ -9,9 +11,12 @@ export const GOOGLE_ENDPOINTS = {
   accounts: 'https://mybusinessaccountmanagement.googleapis.com/v1',
   information: 'https://mybusinessbusinessinformation.googleapis.com/v1',
   reviews: 'https://mybusiness.googleapis.com/v4',
+  gmail: 'https://gmail.googleapis.com/gmail/v1',
 };
 
 export const BUSINESS_SCOPE = 'https://www.googleapis.com/auth/business.manage';
+// Send only: LeadLoop can never read the owner's mailbox.
+export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const STARS = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 const TIMEOUT_MS = 10_000;
 
@@ -24,6 +29,18 @@ export class GoogleError extends Error {
   }
 }
 
+const PROBLEM_RESPONSES = {
+  reconnect: [409, 'GOOGLE_RECONNECT', 'Google access has ended. Please connect Google again.'],
+  'no-access': [
+    502,
+    'GOOGLE_NO_ACCESS',
+    'Google refused access. LeadLoop’s Google project may still be waiting for Business Profile API approval.',
+  ],
+  unavailable: [502, 'GOOGLE_UNAVAILABLE', 'Google did not respond. Please try again shortly.'],
+};
+
+export const googleProblem = (err) => new ApiError(...PROBLEM_RESPONSES[err.problem]);
+
 async function call(url, options = {}) {
   let response;
   let body;
@@ -33,7 +50,7 @@ async function call(url, options = {}) {
   } catch (err) {
     throw new GoogleError('unavailable', err.name);
   }
-  if (response.ok && body) return body;
+  if (response.ok) return body ?? {};
 
   const reason = typeof body?.error === 'string' ? body.error : body?.error?.status;
   const detail = `${response.status} ${reason ?? ''}`.trim();
@@ -67,18 +84,20 @@ export function googleApi({ clientId, clientSecret, redirectUri, endpoints }) {
     });
 
   return {
-    authorizeUrl({ state, challenge, withBusiness }) {
+    /** `access` is the one extra permission to ask for, if any. */
+    authorizeUrl({ state, challenge, access, loginHint }) {
       const url = new URL(endpoints.authorize);
       url.search = new URLSearchParams({
         client_id: clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: `openid email profile${withBusiness ? ` ${BUSINESS_SCOPE}` : ''}`,
+        scope: ['openid email profile', access].filter(Boolean).join(' '),
         state,
         code_challenge: challenge,
         code_challenge_method: 'S256',
         // Offline access plus fresh consent is what makes Google return a refresh token.
-        ...(withBusiness
+        ...(loginHint && { login_hint: loginHint }),
+        ...(access
           ? { access_type: 'offline', prompt: 'consent select_account' }
           : { prompt: 'select_account' }),
       });
@@ -96,7 +115,7 @@ export function googleApi({ clientId, clientSecret, redirectUri, endpoints }) {
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
         // Owners can untick individual permissions on Google's consent screen.
-        hasBusinessScope: (tokens.scope ?? '').split(' ').includes(BUSINESS_SCOPE),
+        scopes: (tokens.scope ?? '').split(' '),
       };
     },
 
@@ -144,18 +163,33 @@ export function googleApi({ clientId, clientSecret, redirectUri, endpoints }) {
       return [...byName.values()];
     },
 
-    /** The 50 most recently updated reviews: enough for a live feed, and little to store. */
-    async recentReviews(locationName, accessToken) {
+    sendEmail: (rawEmail, accessToken) =>
+      call(`${endpoints.gmail}/users/me/messages/send`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raw: rawEmail.toString('base64url') }),
+      }),
+
+    /** Publishes a public reply, replacing any earlier one. Google notifies the reviewer. */
+    replyToReview: (locationName, reviewId, comment, accessToken) =>
+      call(`${endpoints.reviews}/${locationName}/reviews/${encodeURIComponent(reviewId)}/reply`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ comment }),
+      }),
+
+    /** One page of 50, most recently updated first. Only the first page is ever stored. */
+    async recentReviews(locationName, accessToken, pageToken) {
       const page = await get(
         endpoints.reviews,
         `/${locationName}/reviews`,
-        { pageSize: 50, orderBy: 'updateTime desc' },
+        { pageSize: 50, orderBy: 'updateTime desc', ...(pageToken && { pageToken }) },
         accessToken,
       );
       return {
         averageRating: page.averageRating ?? null,
         totalReviews: page.totalReviewCount ?? 0,
-        isComplete: !page.nextPageToken,
+        nextPageToken: page.nextPageToken ?? null,
         reviews: (page.reviews ?? []).map((review) => ({
           googleReviewId: review.reviewId,
           reviewerName: review.reviewer?.isAnonymous ? '' : (review.reviewer?.displayName ?? ''),

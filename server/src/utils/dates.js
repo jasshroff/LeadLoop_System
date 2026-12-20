@@ -32,6 +32,11 @@ export function todayIn(timeZone, now = new Date()) {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
+/** The current hour, 0 to 23, in the account's timezone. */
+export function hourIn(timeZone, now = new Date()) {
+  return Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now));
+}
+
 /**
  * The one rule for due state. YYYY-MM-DD strings sort chronologically, so plain
  * comparison is safe. Closed leads never need a follow-up.

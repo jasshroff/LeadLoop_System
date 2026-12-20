@@ -9,6 +9,8 @@ const MESSAGES = {
   failed: 'Google sign-in did not work. Please try again.',
   unverified_email: 'Verify your email address with Google first, then try again.',
   no_permission: 'LeadLoop needs permission to see your Business Profile. Try again and leave that box ticked.',
+  wrong_account: 'That isn’t the address you registered with. Choose the Google account that matches your LeadLoop email.',
+  no_gmail_permission: 'LeadLoop needs permission to send email for you. Try again and leave that box ticked.',
   no_account: 'There is no LeadLoop account for that Google account yet. Register it here.',
   email_exists: 'An account with that email already exists. Sign in with your password, then connect Google from the dashboard.',
 };

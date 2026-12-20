@@ -6,8 +6,10 @@ const HASH_ROUNDS = 12;
 // Compared against when the email is unknown, so both failures take similar time.
 const placeholderHash = bcrypt.hash('no-such-account', HASH_ROUNDS);
 
+export const hashPassword = (password) => bcrypt.hash(password, HASH_ROUNDS);
+
 export async function registerUser({ password, ...profile }) {
-  const passwordHash = await bcrypt.hash(password, HASH_ROUNDS);
+  const passwordHash = await hashPassword(password);
   // The unique index decides duplicates, so simultaneous sign-ups cannot both succeed.
   return User.create({ ...profile, passwordHash });
 }
@@ -20,11 +22,17 @@ export async function verifyCredentials({ email, password }) {
   return user;
 }
 
-export const toPublicUser = (user) => ({
-  id: String(user._id),
-  name: user.name,
-  businessName: user.businessName,
-  email: user.email,
-  currencyCode: user.currencyCode,
-  timeZone: user.timeZone,
-});
+/** Team members see their own name and email, with the owner's business details. */
+export async function toPublicUser(user) {
+  const business = user.memberOf ? ((await User.findById(user.memberOf)) ?? user) : user;
+  return {
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    emailVerified: user.emailVerified,
+    isOwner: !user.memberOf,
+    businessName: business.businessName,
+    currencyCode: business.currencyCode,
+    timeZone: business.timeZone,
+  };
+}

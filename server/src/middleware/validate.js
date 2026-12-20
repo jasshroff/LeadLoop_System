@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { leadNotFound, validationError } from '../utils/errors.js';
+import { leadNotFound, notFound, validationError } from '../utils/errors.js';
 
 export function parse(schema, input) {
   const result = schema.safeParse(input);
@@ -30,6 +30,11 @@ export const validateQuery = (schema) => (req, _res, next) => {
   req.validated = parse(schema, req.query);
   next();
 };
+
+/** For IDs other than leads, which have their own message. */
+export function validateId(_req, _res, next, id) {
+  next(mongoose.isObjectIdOrHexString(id) ? undefined : notFound());
+}
 
 export function validateLeadId(_req, _res, next, id) {
   next(mongoose.isObjectIdOrHexString(id) ? undefined : leadNotFound());

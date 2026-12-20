@@ -20,6 +20,16 @@ const leadSchema = new mongoose.Schema(
     // A calendar date (YYYY-MM-DD), not a timestamp. See utils/dates.js.
     nextFollowUpOn: { type: String, default: null },
     notes: { type: String, default: '', maxlength: 2000 },
+    thankYou: {
+      status: { type: String, enum: ['sending', 'sent', 'failed', null], default: null },
+      at: { type: Date, default: null },
+    },
+    // Sent by a customer through the public enquiry form.
+    viaForm: { type: Boolean, default: false },
+    // Set when the lead came from a Google review. An untouched one is removed after 30 days,
+    // because Google does not allow its content to be kept longer; any edit clears expiresAt.
+    googleReviewId: { type: String },
+    expiresAt: { type: Date },
     activities: { type: [activitySchema], default: [] },
   },
   { timestamps: true },
@@ -27,5 +37,11 @@ const leadSchema = new mongoose.Schema(
 
 leadSchema.index({ ownerId: 1, stage: 1, nextFollowUpOn: 1 });
 leadSchema.index({ ownerId: 1, updatedAt: -1 });
+
+leadSchema.index(
+  { ownerId: 1, googleReviewId: 1 },
+  { unique: true, partialFilterExpression: { googleReviewId: { $type: 'string' } } },
+);
+leadSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const Lead = mongoose.model('Lead', leadSchema);

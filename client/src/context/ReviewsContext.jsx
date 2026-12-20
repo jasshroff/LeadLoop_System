@@ -4,6 +4,23 @@ import { api } from '../services/api.js';
 const ReviewsContext = createContext(null);
 const POLL_MS = 60_000;
 
+// Dismissed pop-ups stay dismissed when the page is refreshed, until the tab is closed.
+const DISMISSED_KEY = 'leadloop-dismissed-reviews';
+const readDismissed = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(DISMISSED_KEY)) ?? [];
+  } catch {
+    return [];
+  }
+};
+const saveDismissed = (ids) => {
+  try {
+    sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(ids));
+  } catch {
+    // Storage can be blocked; the pop-up then simply returns after a refresh.
+  }
+};
+
 export const useReviews = () => useContext(ReviewsContext);
 
 /** Keeps one review feed for the whole app, and works out which reviews to announce. */
@@ -11,7 +28,8 @@ export function ReviewsProvider({ children }) {
   const [feed, setFeed] = useState(null);
   const [error, setError] = useState(null);
   const [popups, setPopups] = useState([]);
-  const announced = useRef(new Set());
+  const announced = useRef(null);
+  announced.current ??= new Set(readDismissed());
 
   const accept = useCallback((next) => {
     setFeed(next);
@@ -50,7 +68,10 @@ export function ReviewsProvider({ children }) {
       popups,
       accept,
       refresh,
-      dismissPopups: () => setPopups([]),
+      dismissPopups: () => {
+        saveDismissed([...announced.current].slice(-100));
+        setPopups([]);
+      },
       markSeen: async (ids) => accept(await api.markReviewsSeen(ids)),
     }),
     [feed, error, popups, accept, refresh],

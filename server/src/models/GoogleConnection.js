@@ -13,6 +13,8 @@ const googleConnectionSchema = new mongoose.Schema(
     mapsUri: { type: String, default: null },
     // A new Google sign-up takes its business name from the first chosen location.
     namesBusiness: { type: Boolean, default: false },
+    // Turn each new review into a lead.
+    autoLead: { type: Boolean, default: true },
     averageRating: { type: Number, default: null },
     totalReviews: { type: Number, default: null },
     syncStartedAt: { type: Date, default: null },

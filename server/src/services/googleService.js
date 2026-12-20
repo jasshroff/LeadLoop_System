@@ -1,10 +1,12 @@
+import { GmailConnection } from '../models/GmailConnection.js';
 import { GoogleConnection } from '../models/GoogleConnection.js';
 import { Review } from '../models/Review.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/errors.js';
 import { open, seal } from '../utils/secretBox.js';
-import { GoogleError } from './googleApi.js';
-import { syncReviews, withAccessToken } from './reviewService.js';
+import { BUSINESS_SCOPE, GMAIL_SCOPE, GoogleError, googleProblem } from './googleApi.js';
+import { withAccessToken } from './googleAccess.js';
+import { syncReviews } from './reviewService.js';
 
 /** Ends the Google redirect with a code that the client turns into a message. */
 export class GoogleSignInError extends Error {
@@ -31,7 +33,7 @@ async function saveConnection(user, profile, refreshToken, secret, namesBusiness
 }
 
 export async function connectGoogle(user, { profile, tokens }, secret) {
-  if (!tokens.hasBusinessScope || !tokens.refreshToken) throw new GoogleSignInError('no_permission');
+  if (!tokens.scopes.includes(BUSINESS_SCOPE) || !tokens.refreshToken) throw new GoogleSignInError('no_permission');
   await saveConnection(user, profile, tokens.refreshToken, secret);
 
   const { passwordHash } = await User.findById(user._id).select('+passwordHash');
@@ -57,7 +59,7 @@ export async function registerWithGoogle({ profile, tokens, timeZone }, secret) 
     // Never attach to a password account by email alone: whoever made that account may not
     // own the address. They can sign in with the password and connect Google instead.
     if (await User.exists({ email: profile.email })) throw new GoogleSignInError('email_exists');
-    if (!tokens.hasBusinessScope) throw new GoogleSignInError('no_permission');
+    if (!tokens.scopes.includes(BUSINESS_SCOPE)) throw new GoogleSignInError('no_permission');
     const name = (profile.name || profile.email.split('@')[0]).slice(0, 80);
     try {
       user = await User.create({
@@ -67,27 +69,18 @@ export async function registerWithGoogle({ profile, tokens, timeZone }, secret) 
         googleSub: profile.sub,
         currencyCode: 'INR',
         timeZone,
+        emailVerified: true, // Google has already checked it
       });
     } catch (err) {
       if (err.code === 11000) throw new GoogleSignInError('email_exists');
       throw err;
     }
   }
-  if (tokens.hasBusinessScope && tokens.refreshToken) {
+  if (tokens.scopes.includes(BUSINESS_SCOPE) && tokens.refreshToken) {
     await saveConnection(user, profile, tokens.refreshToken, secret, isNew);
   }
   return user;
 }
-
-const PROBLEM_RESPONSES = {
-  reconnect: [409, 'GOOGLE_RECONNECT', 'Google access has ended. Please connect Google again.'],
-  'no-access': [
-    502,
-    'GOOGLE_NO_ACCESS',
-    'Google refused access. LeadLoop’s Google project may still be waiting for Business Profile API approval.',
-  ],
-  unavailable: [502, 'GOOGLE_UNAVAILABLE', 'Google did not respond. Please try again shortly.'],
-};
 
 export async function listLocations(user, deps) {
   const connection = await GoogleConnection.findOne({ ownerId: user._id }).select('+refreshToken');
@@ -95,7 +88,7 @@ export async function listLocations(user, deps) {
   try {
     return await withAccessToken(connection, deps, (token) => deps.google.locations(token));
   } catch (err) {
-    if (err instanceof GoogleError) throw new ApiError(...PROBLEM_RESPONSES[err.problem]);
+    if (err instanceof GoogleError) throw googleProblem(err);
     throw err;
   }
 }
@@ -140,8 +133,32 @@ export async function disconnectGoogle(user, { google, secret }) {
     { _id: user._id, passwordHash: { $type: 'string' } },
     { $unset: { googleSub: 1 } },
   );
-  const token = connection && open(connection.refreshToken, secret);
-  if (token && google) {
-    await google.revoke(token).catch((err) => console.error(`Google revoke failed: ${err.name}`));
+  await revokeUnlessShared(connection, GmailConnection, { google, secret });
+}
+
+/** Revoking one token ends every permission that Google account gave LeadLoop. */
+async function revokeUnlessShared(connection, OtherConnection, { google, secret }) {
+  if (!connection || !google) return;
+  if (await OtherConnection.exists({ googleEmail: connection.googleEmail })) return;
+  const token = open(connection.refreshToken, secret);
+  if (token) await google.revoke(token).catch((err) => console.error(`Google revoke failed: ${err.name}`));
+}
+
+/** Only the registered address may be connected, so emails really come from the owner. */
+export async function connectGmail(user, { profile, tokens }, secret) {
+  if (profile.email !== user.email) throw new GoogleSignInError('wrong_account');
+  if (!tokens.scopes.includes(GMAIL_SCOPE) || !tokens.refreshToken) {
+    throw new GoogleSignInError('no_gmail_permission');
   }
+  await GmailConnection.updateOne(
+    { ownerId: user._id },
+    { $set: { googleEmail: profile.email, refreshToken: seal(tokens.refreshToken, secret), problem: null } },
+    { upsert: true, runValidators: true },
+  );
+  if (!user.emailVerified) await User.updateOne({ _id: user._id }, { $set: { emailVerified: true } });
+}
+
+export async function disconnectGmail(user, deps) {
+  const connection = await GmailConnection.findOneAndDelete({ ownerId: user._id }).select('+refreshToken');
+  await revokeUnlessShared(connection, GoogleConnection, deps);
 }

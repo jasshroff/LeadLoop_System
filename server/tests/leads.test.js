@@ -94,7 +94,7 @@ describe('ownership', () => {
       }
     }
 
-    expect((await intruder.get('/api/leads')).body).toEqual({ data: [], meta: { count: 0 } });
+    expect((await intruder.get('/api/leads')).body).toEqual({ data: [], meta: { count: 0, page: 1, pages: 1 } });
     expect((await intruder.get('/api/dashboard/summary')).body.data).toMatchObject({
       openCount: 0, openValue: 0, dueCount: 0, dueLeads: [],
     });
@@ -174,6 +174,17 @@ describe('listing', () => {
     expect(names(await search({ sort: 'name' }))).toEqual(['Ana (VIP)', 'Ben', 'Cara']);
     expect((await search({ stage: 'bogus' })).status).toBe(400);
     expect((await search({ 'search[$ne]': 'x' })).status).toBe(400);
+  });
+
+  it('splits long lists into pages without repeating or losing leads', async () => {
+    const agent = await signedIn();
+    for (let i = 0; i < 27; i += 1) await addLead(agent, { contactName: 'Same name' });
+    const page = async (number) => (await agent.get(`/api/leads?sort=name&page=${number}`)).body;
+    const [first, second, beyond] = [await page(1), await page(2), await page(3)];
+    expect(first.meta).toEqual({ count: 27, page: 1, pages: 2 });
+    expect([first.data.length, second.data.length, beyond.data.length]).toEqual([25, 2, 0]);
+    expect(new Set([...first.data, ...second.data].map((lead) => lead.id)).size).toBe(27);
+    expect((await agent.get('/api/leads?page=0')).status).toBe(400);
   });
 
   it('sorts by follow-up date with undated leads last', async () => {

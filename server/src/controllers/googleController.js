@@ -1,30 +1,41 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { GoogleError } from '../services/googleApi.js';
+import { BUSINESS_SCOPE, GMAIL_SCOPE, GoogleError } from '../services/googleApi.js';
 import {
   GoogleSignInError,
   chooseLocation,
+  connectGmail,
   connectGoogle,
   disconnectGoogle,
   listLocations,
   registerWithGoogle,
   signInWithGoogle,
 } from '../services/googleService.js';
-import { getFeed, markSeen, syncReviews } from '../services/reviewService.js';
-import { SESSION_COOKIE, readSession, startSession } from '../services/sessionService.js';
-import { User } from '../models/User.js';
+import {
+  addReviewAsLead,
+  getFeed,
+  markSeen,
+  olderReviews,
+  replyToReview,
+  setAutoLead,
+  syncReviews,
+} from '../services/reviewService.js';
+import { SESSION_COOKIE, findSession, startSession } from '../services/sessionService.js';
 import { isTimeZone } from '../utils/dates.js';
 import { ApiError } from '../utils/errors.js';
 
 const STATE_COOKIE = 'leadloop_google';
 const STATE_MINUTES = 10;
-const PAGES = { signin: '/sign-in', register: '/register', connect: '/google' };
+const PAGES = { signin: '/sign-in', register: '/register', connect: '/google', gmail: '/emails' };
+const ACCESS = { register: BUSINESS_SCOPE, connect: BUSINESS_SCOPE, gmail: GMAIL_SCOPE };
+// These add to the account that is already signed in.
+const SIGNED_IN_MODES = { connect: connectGoogle, gmail: connectGmail };
 
 const same = (a, b) =>
   typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function googleController(config, google) {
-  const deps = { google, secret: config.jwtSecret };
+export function googleController(config, deps) {
+  const { google } = deps;
   const stateCookie = {
     httpOnly: true,
     secure: config.isProduction,
@@ -43,10 +54,14 @@ export function googleController(config, google) {
       throw new ApiError(503, 'GOOGLE_NOT_CONFIGURED', 'Google is not set up on this server yet.');
     },
 
-    start(req, res) {
+    async start(req, res) {
       const mode = Object.hasOwn(PAGES, req.query.mode) ? req.query.mode : 'signin';
       const state = randomBytes(24).toString('base64url');
       const verifier = randomBytes(32).toString('base64url');
+      const needsSession = Boolean(SIGNED_IN_MODES[mode]);
+      const session = needsSession ? await findSession(req.cookies[SESSION_COOKIE], config) : null;
+      if (needsSession && !session) return res.redirect(toClient('/sign-in'));
+      if (session?.actor.memberOf) return res.redirect(toClient('/'));
       const timeZone = String(req.query.timeZone ?? '');
       const pending = {
         purpose: 'google',
@@ -54,14 +69,20 @@ export function googleController(config, google) {
         state,
         verifier,
         timeZone: isTimeZone(timeZone) ? timeZone : 'Asia/Kolkata',
-        userId: mode === 'connect' ? readSession(req.cookies[SESSION_COOKIE], config) : null,
+        userId: session ? String(session.owner._id) : null,
       };
-      if (mode === 'connect' && !pending.userId) return res.redirect(toClient('/sign-in'));
 
       const token = jwt.sign(pending, config.jwtSecret, { expiresIn: `${STATE_MINUTES}m` });
       res.cookie(STATE_COOKIE, token, { ...stateCookie, maxAge: STATE_MINUTES * 60 * 1000 });
       const challenge = createHash('sha256').update(verifier).digest('base64url');
-      res.redirect(google.authorizeUrl({ state, challenge, withBusiness: mode !== 'signin' }));
+      res.redirect(
+        google.authorizeUrl({
+          state,
+          challenge,
+          access: ACCESS[mode],
+          loginHint: mode === 'gmail' ? session.owner.email : undefined,
+        }),
+      );
     },
 
     /** A browser navigation, so every outcome is a redirect rather than JSON. */
@@ -85,20 +106,21 @@ export function googleController(config, google) {
         if (!profile.sub || !profile.email || profile.email_verified !== true) return fail('unverified_email');
         profile.email = profile.email.toLowerCase();
 
-        if (pending.mode === 'connect') {
+        const connect = SIGNED_IN_MODES[pending.mode];
+        if (connect) {
           // The same person must still be signed in as when they left for Google.
-          const user = await User.findById(pending.userId);
-          if (!user || readSession(req.cookies[SESSION_COOKIE], config) !== pending.userId) {
+          const session = await findSession(req.cookies[SESSION_COOKIE], config);
+          if (!session || session.actor.memberOf || String(session.owner._id) !== pending.userId) {
             return res.redirect(toClient('/sign-in?google=expired'));
           }
-          await connectGoogle(user, { profile, tokens }, config.jwtSecret);
-          return res.redirect(toClient('/google'));
+          await connect(session.owner, { profile, tokens }, config.jwtSecret);
+          return res.redirect(toClient(PAGES[pending.mode]));
         }
         const user =
           pending.mode === 'register'
             ? await registerWithGoogle({ profile, tokens, timeZone: pending.timeZone }, config.jwtSecret)
             : await signInWithGoogle({ profile });
-        startSession(res, user._id, config);
+        await startSession(res, user, config);
         return res.redirect(toClient(pending.mode === 'register' ? '/google' : '/'));
       } catch (err) {
         if (err instanceof GoogleSignInError) {
@@ -131,6 +153,24 @@ export function googleController(config, google) {
 
     async sync(req, res) {
       await syncReviews(req.user._id, deps, { manual: true });
+      res.json({ data: await getFeed(req.user._id) });
+    },
+
+    async older(req, res) {
+      res.json({ data: await olderReviews(req.user._id, req.validated.pageToken, deps) });
+    },
+
+    async reply(req, res) {
+      await replyToReview(req.user._id, req.params.id, req.validated.comment, deps);
+      res.json({ data: await getFeed(req.user._id) });
+    },
+
+    async addLead(req, res) {
+      res.status(201).json({ data: await addReviewAsLead(req.user._id, req.params.id) });
+    },
+
+    async updateReviewSettings(req, res) {
+      await setAutoLead(req.user._id, req.validated.autoLead);
       res.json({ data: await getFeed(req.user._id) });
     },
 

@@ -6,7 +6,7 @@ import { useSubmit } from '../utils/useSubmit.js';
 import { Field, focusFirstError } from './Field.jsx';
 import { FormError } from './States.jsx';
 
-export function LeadForm({ lead, currency, submitLabel, cancelTo, onSave }) {
+export function LeadForm({ lead, currency, submitLabel, cancelTo, onSave, children }) {
   const [values, setValues] = useState(lead ? toFormValues(lead) : emptyLead);
   const [errors, setErrors] = useState({});
   const { submit, pending, error } = useSubmit(async (form) => {
@@ -22,7 +22,7 @@ export function LeadForm({ lead, currency, submitLabel, cancelTo, onSave }) {
   function handleSubmit(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    const found = validateLead(values);
+    const found = validateLead(values, { contactOptional: lead?.fromGoogleReview });
     // A half-typed date reads as '' and would otherwise be saved silently as "no date".
     if (form.elements.nextFollowUpOn.validity.badInput) {
       found.nextFollowUpOn = 'Enter a complete, valid date.';
@@ -45,7 +45,9 @@ export function LeadForm({ lead, currency, submitLabel, cancelTo, onSave }) {
       <fieldset>
         <legend>Contact</legend>
         <Field label="Contact name" maxLength={100} autoComplete="off" {...field('contactName')} />
-        <p className="hint">Add a phone number, an email address, or both.</p>
+        <p className="hint">{lead?.fromGoogleReview
+            ? 'Google doesn’t share reviewers’ contact details. Add any you have.'
+            : 'Add a phone number, an email address, or both.'}</p>
         <div className="field-row">
           <Field label="Phone" type="tel" maxLength={30} autoComplete="off" {...field('phone')} />
           <Field label="Email" type="email" maxLength={254} autoComplete="off" {...field('email')} />
@@ -61,6 +63,7 @@ export function LeadForm({ lead, currency, submitLabel, cancelTo, onSave }) {
         </div>
         <Field label="Notes" optional as="textarea" rows={4} maxLength={2000} {...field('notes')} />
       </fieldset>
+      {children?.(values)}
       <div className="actions">
         <button className="button primary" disabled={pending}>
           {pending ? 'Saving…' : submitLabel}

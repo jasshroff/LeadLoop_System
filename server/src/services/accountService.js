@@ -1,0 +1,71 @@
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { MAX_ESTIMATED_VALUE } from '../constants.js';
+import { Lead } from '../models/Lead.js';
+import { User } from '../models/User.js';
+import { ApiError, validationError } from '../utils/errors.js';
+import { hashPassword } from './authService.js';
+import { endAllSessions } from './sessionService.js';
+
+// How recently a Google-only owner must have signed in to add a password, so an unattended
+// session cannot be turned into permanent access.
+const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
+
+export async function hasPassword(user) {
+  return Boolean(await User.exists({ _id: user._id, passwordHash: { $type: 'string' } }));
+}
+
+const update = (user, fields, options) =>
+  User.findOneAndUpdate({ _id: user._id }, { $set: fields }, { returnDocument: 'after', runValidators: true, ...options });
+
+export const updateName = (user, name) => update(user, { name });
+
+/** With `exchangeRate`, every estimate is converted; without it, amounts keep their numbers. */
+export async function updateProfile(user, { exchangeRate, ...profile }) {
+  if (!exchangeRate || profile.currencyCode === user.currencyCode) return update(user, profile);
+
+  const convert = async (session) => {
+    const { matchedCount } = await User.updateOne(
+      // Matching the old currency stops a repeated request from converting twice.
+      { _id: user._id, currencyCode: user.currencyCode },
+      { $set: profile },
+      { session, runValidators: true },
+    );
+    if (!matchedCount) throw new ApiError(409, 'CONFLICT', 'Your currency was just changed elsewhere. Please check it and try again.');
+    await Lead.updateMany(
+      { ownerId: user._id, estimatedValue: { $type: 'number' } },
+      [{ $set: { estimatedValue: { $min: [MAX_ESTIMATED_VALUE, { $round: [{ $multiply: ['$estimatedValue', exchangeRate] }, 2] }] } } }],
+      { session, timestamps: false, updatePipeline: true },
+    );
+  };
+  // Transactions need a replica set, which MongoDB Cloud always is and a local server may not be.
+  const { setName } = await mongoose.connection.db.command({ hello: 1 });
+  if (setName) await mongoose.connection.transaction(convert);
+  else await convert();
+  return User.findById(user._id);
+}
+
+/** Ends every session; the caller then starts a new one for this device. */
+export async function changePassword(user, { currentPassword, newPassword }, signedInAt) {
+  const { passwordHash } = await User.findById(user._id).select('+passwordHash');
+  if (passwordHash) {
+    // A field error rather than a 401, which the client treats as being signed out.
+    if (!currentPassword) throw validationError({ currentPassword: 'Enter your current password.' });
+    if (!(await bcrypt.compare(currentPassword, passwordHash))) {
+      throw validationError({ currentPassword: 'That is not your current password.' });
+    }
+    if (currentPassword === newPassword) {
+      throw validationError({ newPassword: 'Choose a password you are not already using.' });
+    }
+  } else if (Date.now() - signedInAt > RECENT_SIGN_IN_MS) {
+    throw new ApiError(403, 'RECENT_SIGN_IN_REQUIRED', 'For your security, sign out, sign in with Google again, then set your password.');
+  }
+
+  const { matchedCount } = await User.updateOne(
+    // Matching the old hash stops two simultaneous changes from both succeeding.
+    { _id: user._id, passwordHash: passwordHash ?? null },
+    { $set: { passwordHash: await hashPassword(newPassword) } },
+  );
+  if (!matchedCount) throw new ApiError(409, 'CONFLICT', 'Your password was just changed elsewhere. Please try again.');
+  await endAllSessions(user._id);
+}

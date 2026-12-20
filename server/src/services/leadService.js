@@ -1,5 +1,6 @@
 import { OPEN_STAGES } from '../constants.js';
 import { Lead } from '../models/Lead.js';
+import { Review } from '../models/Review.js';
 import { followUpCondition, followUpStatus, todayIn } from '../utils/dates.js';
 import { leadNotFound, validationError } from '../utils/errors.js';
 import { CONTACT_REQUIRED } from '../validation/leadSchemas.js';
@@ -7,6 +8,7 @@ import { CONTACT_REQUIRED } from '../validation/leadSchemas.js';
 // Every function takes the signed-in user first, and every query includes their ID.
 
 const DUE_LEADS_ON_DASHBOARD = 8;
+export const LEADS_PER_PAGE = 25;
 const CLOSED_STAGES = ['won', 'lost'];
 
 const SORTS = {
@@ -28,15 +30,24 @@ function toSummary(lead, today) {
     stage: lead.stage,
     nextFollowUpOn: lead.nextFollowUpOn,
     followUpStatus: followUpStatus(lead, today),
+    fromGoogleReview: Boolean(lead.googleReviewId),
     createdAt: lead.createdAt,
     updatedAt: lead.updatedAt,
   };
 }
 
-function toDetail(lead, user) {
+async function toDetail(lead, user) {
+  // Read from the review itself, so the text disappears when Google requires it to.
+  const review =
+    lead.googleReviewId && (await Review.findOne({ ownerId: user._id, googleReviewId: lead.googleReviewId }));
   return {
     ...toSummary(lead, todayIn(user.timeZone)),
     notes: lead.notes,
+    thankYou: { status: lead.thankYou.status, at: lead.thankYou.at },
+    review: review
+      ? { id: String(review._id), starRating: review.starRating, comment: review.comment, hasReply: review.hasReply }
+      : null,
+    expiresAt: lead.expiresAt ?? null,
     activities: lead.activities
       .map(({ _id, type, summary, occurredAt }) => ({ id: String(_id), type, summary, occurredAt }))
       .sort((a, b) => b.occurredAt - a.occurredAt),
@@ -64,7 +75,7 @@ function stageCondition(stage) {
   return { stage };
 }
 
-export async function listLeads(user, { stage, source, search, followUp, sort }) {
+export async function listLeads(user, { stage, source, search, followUp, sort, page }) {
   const today = todayIn(user.timeZone);
   const filters = [{ ownerId: user._id }];
   if (stage) filters.push(stageCondition(stage));
@@ -74,8 +85,9 @@ export async function listLeads(user, { stage, source, search, followUp, sort })
     filters.push(stageCondition('open'), { nextFollowUpOn: followUpCondition(followUp, today) });
   }
 
-  const leads = await Lead.aggregate([
-    { $match: { $and: filters } },
+  const matching = { $and: filters };
+  const aggregation = Lead.aggregate([
+    { $match: matching },
     {
       $addFields: {
         hasNoDate: { $eq: ['$nextFollowUpOn', null] },
@@ -83,9 +95,17 @@ export async function listLeads(user, { stage, source, search, followUp, sort })
       },
     },
     { $sort: SORTS[sort] },
+    { $skip: (page - 1) * LEADS_PER_PAGE },
+    { $limit: LEADS_PER_PAGE },
     { $project: { activities: 0, notes: 0 } },
   ]);
-  return leads.map((lead) => toSummary(lead, today));
+  const [leads, count] = await Promise.all([aggregation, Lead.countDocuments(matching)]);
+  return {
+    leads: leads.map((lead) => toSummary(lead, today)),
+    count,
+    page,
+    pages: Math.max(1, Math.ceil(count / LEADS_PER_PAGE)),
+  };
 }
 
 export async function createLead(user, fields) {
@@ -100,7 +120,9 @@ export async function getLead(user, id) {
 }
 
 async function updateOwnedLead(user, id, update, extraFilter = {}) {
-  return Lead.findOneAndUpdate({ ...extraFilter, _id: id, ownerId: user._id }, update, {
+  // Once someone works on a lead, it is the owner's own record and no longer expires.
+  const keeping = { ...update, $unset: { expiresAt: 1 } };
+  return Lead.findOneAndUpdate({ ...extraFilter, _id: id, ownerId: user._id }, keeping, {
     returnDocument: 'after',
     runValidators: true,
   });
@@ -109,9 +131,13 @@ async function updateOwnedLead(user, id, update, extraFilter = {}) {
 export async function updateLead(user, id, patch) {
   // Clearing one contact method is only valid while the other is on record. Making that
   // part of the query keeps the rule true even when two edits arrive together.
-  const keepsContact = {};
-  if (patch.phone === '' && !patch.email) keepsContact.email = { $nin: ['', null] };
-  if (patch.email === '' && !patch.phone) keepsContact.phone = { $nin: ['', null] };
+  // Leads from Google reviews are exempt: Google does not share reviewers' contact details.
+  const onRecord = (field) => ({ [field]: { $nin: ['', null] } });
+  const fromReview = { googleReviewId: { $type: 'string' } };
+  let keepsContact = {};
+  if (patch.phone === '' && patch.email === '') keepsContact = fromReview;
+  else if (patch.phone === '' && !patch.email) keepsContact = { $or: [onRecord('email'), fromReview] };
+  else if (patch.email === '' && !patch.phone) keepsContact = { $or: [onRecord('phone'), fromReview] };
 
   const lead = await updateOwnedLead(user, id, { $set: patch }, keepsContact);
   if (lead) return toDetail(lead, user);
@@ -142,22 +168,31 @@ export async function deleteLead(user, id) {
   if (!deletedCount) throw leadNotFound();
 }
 
+const dueCondition = (user, today) => ({
+  ownerId: user._id,
+  stage: { $in: OPEN_STAGES },
+  nextFollowUpOn: followUpCondition('due', today),
+});
+
+/** The most pressing leads first, with the total number due. */
+export async function findDueLeads(user, limit) {
+  const filter = dueCondition(user, todayIn(user.timeZone));
+  const [count, leads] = await Promise.all([
+    Lead.countDocuments(filter),
+    Lead.find(filter).sort({ nextFollowUpOn: 1, _id: 1 }).limit(limit).lean(),
+  ]);
+  return { count, leads };
+}
+
 export async function getDashboard(user) {
   const today = todayIn(user.timeZone);
-  const dueFilter = {
-    ownerId: user._id,
-    stage: { $in: OPEN_STAGES },
-    nextFollowUpOn: followUpCondition('due', today),
-  };
-
-  const [byStage, dueCount, overdueCount, dueLeads] = await Promise.all([
+  const [byStage, due, overdueCount] = await Promise.all([
     Lead.aggregate([
       { $match: { ownerId: user._id } },
       { $group: { _id: '$stage', count: { $sum: 1 }, value: { $sum: '$estimatedValue' } } },
     ]),
-    Lead.countDocuments(dueFilter),
-    Lead.countDocuments({ ...dueFilter, nextFollowUpOn: followUpCondition('overdue', today) }),
-    Lead.find(dueFilter).sort({ nextFollowUpOn: 1, _id: 1 }).limit(DUE_LEADS_ON_DASHBOARD).lean(),
+    findDueLeads(user, DUE_LEADS_ON_DASHBOARD),
+    Lead.countDocuments({ ...dueCondition(user, today), nextFollowUpOn: followUpCondition('overdue', today) }),
   ]);
 
   const total = (stages, key) => {
@@ -171,11 +206,11 @@ export async function getDashboard(user) {
     today,
     openCount: total(OPEN_STAGES, 'count'),
     openValue: total(OPEN_STAGES, 'value'),
-    dueCount,
+    dueCount: due.count,
     overdueCount,
     wonCount: total(['won'], 'count'),
     wonValue: total(['won'], 'value'),
     lostCount: total(['lost'], 'count'),
-    dueLeads: dueLeads.map((lead) => toSummary(lead, today)),
+    dueLeads: due.leads.map((lead) => toSummary(lead, today)),
   };
 }

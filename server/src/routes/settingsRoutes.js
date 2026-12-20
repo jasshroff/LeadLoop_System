@@ -1,0 +1,33 @@
+import { Router } from 'express';
+import { disconnect, readSettings, updateSettings } from '../controllers/emailController.js';
+import * as enquiry from '../controllers/enquiryController.js';
+import { settingsController } from '../controllers/settingsController.js';
+import * as team from '../controllers/teamController.js';
+import { requireOwner } from '../middleware/auth.js';
+import { authLimiter } from '../middleware/authLimiter.js';
+import { validateBody, validateId } from '../middleware/validate.js';
+import { emailSettingsSchema } from '../validation/emailSchemas.js';
+import { enquirySettingsSchema, inviteSchema, passwordSchema } from '../validation/settingsSchemas.js';
+
+export function settingsRoutes(config) {
+  const router = Router();
+  const controller = settingsController(config);
+  router.param('id', validateId);
+
+  router.get('/account', controller.readAccount);
+  router.put('/profile', controller.updateProfile);
+  router.put('/password', authLimiter(config, 'password'), validateBody(passwordSchema), controller.changePassword);
+  router.get('/email', readSettings);
+
+  router.use(requireOwner);
+  router.put('/email', validateBody(emailSettingsSchema), updateSettings);
+  router.delete('/email/connection', disconnect);
+  router.get('/enquiry', enquiry.readSettings);
+  router.put('/enquiry', validateBody(enquirySettingsSchema), enquiry.updateSettings);
+  router.post('/enquiry/link', enquiry.replaceLink);
+  router.get('/team', team.read);
+  router.post('/team/invitations', validateBody(inviteSchema), team.invite);
+  router.delete('/team/invitations/:id', team.cancelInvitation);
+  router.delete('/team/members/:id', team.removeMember);
+  return router;
+}

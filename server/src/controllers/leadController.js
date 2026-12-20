@@ -1,3 +1,4 @@
+import { sendAutomaticThankYou } from '../services/emailService.js';
 import * as leadService from '../services/leadService.js';
 
 export async function summary(req, res) {
@@ -5,12 +6,16 @@ export async function summary(req, res) {
 }
 
 export async function list(req, res) {
-  const leads = await leadService.listLeads(req.user, req.validated);
-  res.json({ data: leads, meta: { count: leads.length } });
+  const { leads, ...meta } = await leadService.listLeads(req.user, req.validated);
+  res.json({ data: leads, meta });
 }
 
 export async function create(req, res) {
-  res.status(201).json({ data: await leadService.createLead(req.user, req.validated) });
+  const { sendThankYou, ...fields } = req.validated;
+  const lead = await leadService.createLead(req.user, fields);
+  await sendAutomaticThankYou(req.user, lead, sendThankYou, req.app.locals.googleDeps);
+  // Read again, because sending updates the lead's status and timeline.
+  res.status(201).json({ data: await leadService.getLead(req.user, lead.id) });
 }
 
 export async function read(req, res) {

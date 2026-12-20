@@ -3,18 +3,29 @@ import { GOOGLE_ENDPOINTS } from '../services/googleApi.js';
 const SAME_SITE_VALUES = ['lax', 'strict', 'none'];
 
 /** Google is optional. Without it, email registration and lead tracking still work. */
-function loadGoogle(env, problems) {
+function loadGoogle(env, appUrl, problems) {
   const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = env;
   if (!clientId && !clientSecret) return null;
   if (!clientId || !clientSecret) {
     problems.push('Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither.');
   }
-  const appUrl = (env.APP_URL || '').replace(/\/$/, '');
-  if (!/^https?:\/\/[^/]+$/.test(appUrl)) {
-    problems.push('APP_URL must be the address people open, such as http://localhost:5173.');
-  }
   const redirectUri = env.GOOGLE_REDIRECT_URI || `${appUrl}/api/google/callback`;
   return { clientId, clientSecret, appUrl, redirectUri, endpoints: GOOGLE_ENDPOINTS };
+}
+
+/** LeadLoop's own mail account. Optional: without it there are no password-reset emails. */
+function loadSmtp(env, problems) {
+  const { SMTP_HOST: host, SMTP_USER: user, SMTP_PASS: pass } = env;
+  if (!host) return null;
+  const port = Number(env.SMTP_PORT || 587);
+  if (!Number.isInteger(port) || port < 1) problems.push('SMTP_PORT must be a number, such as 587.');
+  if (!user || !pass) problems.push('SMTP_USER and SMTP_PASS are required when SMTP_HOST is set.');
+  const from = env.EMAIL_FROM || user || '';
+  if (!/^[^\s@<>]+@[^\s@<>]+$/.test(from)) {
+    problems.push('EMAIL_FROM must be a plain email address, such as hello@yourbusiness.com.');
+  }
+  // Port 465 is encrypted from the start; other ports must upgrade before the password is sent.
+  return { from, transport: { host, port, secure: port === 465, requireTLS: true, auth: { user, pass } } };
 }
 
 /** Reads and validates configuration once, so a bad deployment fails at startup. */
@@ -50,7 +61,12 @@ export function loadConfig(env = process.env) {
     problems.push('TRUST_PROXY must be the number of proxies in front of the API.');
   }
 
-  const google = loadGoogle(env, problems);
+  const appUrl = (env.APP_URL || '').replace(/\/$/, '');
+  const google = loadGoogle(env, appUrl, problems);
+  const smtp = loadSmtp(env, problems);
+  if ((google || smtp) && !/^https?:\/\/[^/]+$/.test(appUrl)) {
+    problems.push('APP_URL must be the address people open, such as http://localhost:5173.');
+  }
 
   if (problems.length) {
     throw new Error(`Invalid configuration:\n- ${problems.join('\n- ')}\nSee .env.example.`);
@@ -66,6 +82,8 @@ export function loadConfig(env = process.env) {
     jwtSecret: env.JWT_SECRET,
     sessionDays: 7,
     authRateLimit: 20,
+    appUrl,
     google,
+    smtp,
   };
 }

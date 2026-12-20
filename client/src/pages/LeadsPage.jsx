@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { FollowUp, StageBadge } from '../components/Badges.jsx';
 import { Field } from '../components/Field.jsx';
 import { PageHeader } from '../components/Layout.jsx';
+import { Pager } from '../components/Pager.jsx';
 import { EmptyState, ErrorState, Loading } from '../components/States.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -10,7 +11,7 @@ import { SOURCES, STAGES, labelFor } from '../utils/constants.js';
 import { formatMoney, plural } from '../utils/format.js';
 import { useLoad } from '../utils/useLoad.js';
 
-const FILTERS = ['search', 'stage', 'source', 'followUp', 'sort'];
+const FILTERS = ['search', 'stage', 'source', 'followUp', 'sort', 'page'];
 const STAGE_OPTIONS = [['', 'All stages'], ['open', 'All open'], ['closed', 'All closed'], ...STAGES];
 const SOURCE_OPTIONS = [['', 'All sources'], ...SOURCES];
 const FOLLOW_UP_OPTIONS = [
@@ -32,10 +33,12 @@ export function LeadsPage() {
   // Filters live in the URL, so Back, refresh and bookmarks all keep them.
   const [params, setParams] = useSearchParams();
   const filters = Object.fromEntries(FILTERS.map((name) => [name, params.get(name) ?? '']));
-  const { data: leads, error, loading, reload } = useLoad(
+  const { data: result, error, loading, reload } = useLoad(
     (signal) => api.listLeads(filters, signal),
     JSON.stringify(filters),
   );
+
+  const leads = result?.data;
 
   const setFilter = (name, value) =>
     setParams(
@@ -43,12 +46,13 @@ export function LeadsPage() {
         const next = new URLSearchParams(current);
         if (value) next.set(name, value);
         else next.delete(name);
+        if (name !== 'page') next.delete('page'); // a new filter starts from the first page
         return next;
       },
       { replace: true },
     );
 
-  const isFiltered = FILTERS.some((name) => name !== 'sort' && filters[name]);
+  const isFiltered = FILTERS.some((name) => !['sort', 'page'].includes(name) && filters[name]);
   const select = (name) => ({
     value: filters[name],
     onChange: (event) => setFilter(name, event.target.value),
@@ -69,7 +73,7 @@ export function LeadsPage() {
         <Field label="Sort by" options={SORT_OPTIONS} {...select('sort')} />
       </search>
       <div className="result-line">
-        <span role="status">{!error && leads && (loading ? 'Updating…' : plural(leads.length, 'lead'))}</span>
+        <span role="status">{!error && leads && (loading ? 'Updating…' : plural(result.meta.count, 'lead'))}</span>
         {isFiltered && (
           <button type="button" className="link-button" onClick={() => setParams({}, { replace: true })}>
             Clear filters
@@ -78,7 +82,7 @@ export function LeadsPage() {
       </div>
       {error && <ErrorState error={error} onRetry={reload} />}
       {!leads && loading && <Loading />}
-      {!error && leads?.length === 0 && !loading && (
+      {!error && result?.meta.count === 0 && !loading && (
         <div className="panel">
           {isFiltered ? (
             <EmptyState title="No leads match these filters" />
@@ -90,6 +94,16 @@ export function LeadsPage() {
         </div>
       )}
       {!error && leads?.length > 0 && <LeadTable leads={leads} currency={user.currencyCode} />}
+      {!error && result && (
+        <Pager
+          page={Math.min(result.meta.page, result.meta.pages + 1)}
+          pages={result.meta.pages}
+          onChange={(page) => {
+            setFilter('page', page > 1 ? String(page) : '');
+            window.scrollTo(0, 0);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ActivityForm } from '../components/ActivityForm.jsx';
 import { FollowUp, StageBadge } from '../components/Badges.jsx';
 import { PageHeader } from '../components/Layout.jsx';
+import { Pager } from '../components/Pager.jsx';
 import { EmptyState, ErrorState, Loading } from '../components/States.jsx';
 import { api } from '../services/api.js';
 import { useLoad } from '../utils/useLoad.js';
@@ -14,9 +15,17 @@ const GROUPS = [
 ];
 
 export function FollowUpsPage() {
-  const { data: leads, error, reload } = useLoad((signal) =>
-    api.listLeads({ followUp: 'scheduled', sort: 'followUp' }, signal),
+  const [page, setPage] = useState(1);
+  const { data: result, error, reload } = useLoad(
+    (signal) => api.listLeads({ followUp: 'scheduled', sort: 'followUp', page }, signal),
+    String(page),
   );
+  const leads = result?.data;
+  const lastPage = result?.meta.pages ?? 1;
+  // Logging an interaction can empty the last page.
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [page, lastPage]);
   const [openId, setOpenId] = useState(null);
   const [savedName, setSavedName] = useState('');
 
@@ -28,7 +37,7 @@ export function FollowUpsPage() {
       </p>
       {error && <ErrorState error={error} onRetry={reload} />}
       {!leads && !error && <Loading />}
-      {leads?.length === 0 && (
+      {result?.meta.count === 0 && (
         <div className="panel">
           <EmptyState title="No follow-ups scheduled">
             <p>Set a next follow-up date on an open lead and it will be listed here.</p>
@@ -44,7 +53,7 @@ export function FollowUpsPage() {
         return (
           <section key={status} className="panel" aria-labelledby={`group-${status}`}>
             <h2 id={`group-${status}`}>
-              {title} <span className="count">{group.length}</span>
+              {title} {lastPage === 1 && <span className="count">{group.length}</span>}
             </h2>
             <ul className="rows">
               {group.map((lead) => {
@@ -88,6 +97,7 @@ export function FollowUpsPage() {
           </section>
         );
       })}
+      {result && <Pager page={page} pages={lastPage} onChange={setPage} />}
     </>
   );
 }

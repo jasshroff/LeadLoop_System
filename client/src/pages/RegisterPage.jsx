@@ -6,9 +6,8 @@ import { GoogleButton, GoogleNotice } from '../components/GoogleAuth.jsx';
 import { FormError } from '../components/States.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CURRENCIES } from '../utils/constants.js';
+import { detectedZone, timeZoneOptions } from '../utils/timeZones.js';
 import { useSubmit } from '../utils/useSubmit.js';
-
-const detectedZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -29,13 +28,7 @@ export function RegisterPage() {
       throw err;
     }
   });
-  const zones = useMemo(
-    () =>
-      [...new Set([detectedZone, 'UTC', ...Intl.supportedValuesOf('timeZone')])]
-        .sort()
-        .map((zone) => [zone, zone.replaceAll('_', ' ')]),
-    [],
-  );
+  const zones = useMemo(() => timeZoneOptions(detectedZone), []);
 
   const field = (name) => ({
     name,
@@ -67,7 +60,7 @@ export function RegisterPage() {
         <Field
           label="Currency"
           options={CURRENCIES}
-          hint="Used for all your estimates. It can’t be changed later."
+          hint="Used for all your estimates."
           {...field('currencyCode')}
         />
         <Field label="Timezone" options={zones} hint="Decides when a follow-up is due today or overdue." {...field('timeZone')} />

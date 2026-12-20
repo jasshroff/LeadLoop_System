@@ -64,17 +64,41 @@ const always = { when: () => true };
 
 // Stage is deliberately absent from both: new leads start as `new`, and changes go
 // through PATCH /leads/:id/stage.
-export const createLeadSchema = z.strictObject(leadFields).check(
+export const createLeadSchema = z.strictObject({
+  ...leadFields,
+  // Leaving this out follows the account's thank-you setting.
+  sendThankYou: z.boolean({ error: 'Choose yes or no.' }).optional(),
+}).check(
   z.superRefine((lead, ctx) => {
     if (!lead?.phone && !lead?.email) contactIssue(ctx);
   }, always),
 );
 
+// These two appear in the automatic thank-you, which goes out in the owner's name to an
+// address a stranger typed. Refusing links stops the form from being used to send spam.
+const LOOKS_LIKE_LINK = /:\/\/|www\.|[^\s.]\.[a-z]{2,}(\/|\s|$)|@/i;
+const plainText = (message, max) =>
+  requiredText(message, max).refine((value) => !LOOKS_LIKE_LINK.test(value), 'Please leave out links and email addresses.');
+
+export const enquirySchema = z
+  .strictObject({
+    contactName: plainText('Enter your name.', 80),
+    phone: leadFields.phone,
+    email: leadFields.email,
+    serviceRequested: plainText('Tell us what you need.', 120),
+    message: z.string({ error: 'The message must be text.' }).trim().max(1000, 'Use 1,000 characters or fewer.').optional(),
+    website: z.string().max(200).optional(),
+  })
+  .check(
+    z.superRefine((enquiry, ctx) => {
+      if (!enquiry?.phone && !enquiry?.email) contactIssue(ctx);
+    }, always),
+  );
+
 export const updateLeadSchema = z
   .strictObject(leadFields)
   .partial()
   .superRefine((patch, ctx) => {
-    if (patch.phone === '' && patch.email === '') contactIssue(ctx);
     if (Object.keys(patch).length === 0) {
       ctx.addIssue({ code: 'custom', path: [], message: 'Nothing to update.' });
     }
@@ -97,4 +121,5 @@ export const listLeadsSchema = z.strictObject({
   search: z.string({ error: 'Search must be text.' }).trim().max(100, 'Use 100 characters or fewer.').optional(),
   followUp: z.enum(FOLLOW_UP_FILTERS, { error: 'Unknown follow-up filter.' }).optional(),
   sort: z.enum(LEAD_SORTS, { error: 'Unknown sort.' }).default('updated'),
+  page: z.coerce.number({ error: 'Unknown page.' }).int('Unknown page.').min(1, 'Unknown page.').max(100_000, 'Unknown page.').default(1),
 });

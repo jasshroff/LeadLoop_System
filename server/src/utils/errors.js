@@ -13,6 +13,8 @@ export const validationError = (fields, message = 'Please check the highlighted 
 export const unauthorized = (message = 'Please sign in to continue.') =>
   new ApiError(401, 'UNAUTHORIZED', message);
 
+export const notFound = () => new ApiError(404, 'NOT_FOUND', 'That could not be found.');
+
 /** Used for missing, malformed and foreign-owned IDs alike, so none can be told apart. */
 export const leadNotFound = () => new ApiError(404, 'NOT_FOUND', 'That lead could not be found.');
 

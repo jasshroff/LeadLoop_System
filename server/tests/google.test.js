@@ -4,6 +4,8 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
 import { GoogleConnection } from '../src/models/GoogleConnection.js';
 import { Review } from '../src/models/Review.js';
+import { Lead } from '../src/models/Lead.js';
+import { runJobs } from '../src/services/jobs.js';
 import { BUSINESS_SCOPE, GOOGLE_ENDPOINTS } from '../src/services/googleApi.js';
 import { account, app as plainApp, signedIn, testConfig, useDatabase } from './helpers.js';
 
@@ -37,7 +39,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (input, options) => {
     const url = new URL(input);
     const path = url.host + url.pathname;
-    const form = options.body && Object.fromEntries(options.body);
+    const form = options.body instanceof URLSearchParams ? Object.fromEntries(options.body) : undefined;
     google.calls.push({ path, form, query: url.searchParams });
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
     if (path === 'oauth2.googleapis.com/token') {
@@ -55,9 +57,16 @@ beforeEach(() => {
         { name: 'locations/11', title: 'Unverified', metadata: {} },
       ] });
     }
+    if (path.endsWith('/reply')) {
+      google.reply = { path, method: options.method, body: JSON.parse(options.body) };
+      return json({});
+    }
+    if (path.endsWith('/reviews') && url.searchParams.get('pageToken') === 'page-2') {
+      return json({ reviews: [review('older')], nextPageToken: 'page-3' });
+    }
     if (path.endsWith('/reviews')) {
       return google.reviewStatus === 200
-        ? json({ reviews: google.reviews, averageRating: 4.5, totalReviewCount: google.reviews.length })
+        ? json({ reviews: google.reviews, averageRating: 4.5, totalReviewCount: google.reviews.length, nextPageToken: google.nextPageToken })
         : json({ error: { status: 'RESOURCE_EXHAUSTED' } }, google.reviewStatus);
     }
     throw new Error(`Unexpected request to ${path}`);
@@ -235,6 +244,109 @@ describe('review feed', () => {
     expect(google.calls.at(-1)).toMatchObject({ path: 'oauth2.googleapis.com/revoke', form: { token: 'refresh-secret' } });
     expect([await GoogleConnection.countDocuments(), await Review.countDocuments()]).toEqual([0, 0]);
     expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/`); // not locked out
+  });
+
+  it('turns each new review into one lead, without anyone having the app open', async () => {
+    const agent = await connected();
+    google.reviews = [
+      review('a', { starRating: 'TWO' }),
+      review('b', { reviewer: { isAnonymous: true } }),
+      review('c', { createTime: old }),
+    ];
+    for (let i = 0; i < 3; i += 1) {
+      await allowSync();
+      await runJobs(app.locals.googleDeps, APP_URL);
+    }
+    const { data } = (await agent.get('/api/leads?sort=name')).body;
+    expect(data.map((lead) => lead.contactName)).toEqual(['Google reviewer', 'Reviewer a']);
+    expect(data[1]).toMatchObject({ source: 'google-review', stage: 'new', followUpStatus: 'today', fromGoogleReview: true });
+
+    const lead = (await agent.get(`/api/leads/${data[1].id}`)).body.data;
+    expect(lead.review).toMatchObject({ starRating: 2, comment: 'Great' });
+    expect((await feed(agent)).reviews.find((r) => r.reviewerName === 'Reviewer a').leadId).toBe(lead.id);
+
+    // A deleted lead stays deleted.
+    await agent.delete(`/api/leads/${lead.id}`);
+    await allowSync();
+    await feed(agent);
+    expect((await agent.get('/api/leads')).body.meta.count).toBe(1);
+  });
+
+  it('can leave new reviews out of the leads, and add one by hand', async () => {
+    const agent = await connected();
+    await agent.put('/api/reviews/settings').send({ autoLead: false });
+    google.reviews = [review('a')];
+    await allowSync();
+    const [item] = (await feed(agent)).reviews;
+    expect(item.leadId).toBeNull();
+    const added = await agent.post(`/api/reviews/${item.id}/lead`);
+    expect(added.status).toBe(201);
+    expect((await agent.post(`/api/reviews/${item.id}/lead`)).body).toEqual(added.body);
+  });
+
+  it('keeps a review lead once someone works on it, with or without contact details', async () => {
+    const agent = await connected();
+    google.reviews = [review('a')];
+    await allowSync();
+    const { leadId } = (await feed(agent)).reviews[0];
+    const read = async () => (await agent.get(`/api/leads/${leadId}`)).body.data;
+    const days = (new Date((await read()).expiresAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThanOrEqual(30);
+
+    const patch = (body) => agent.patch(`/api/leads/${leadId}`).send(body);
+    expect((await patch({ notes: 'Spoke to them', phone: '', email: '' })).status).toBe(200);
+    expect((await read()).expiresAt).toBeNull();
+    const indexes = await Lead.collection.indexes();
+    expect(indexes.find((index) => index.key.expiresAt)).toMatchObject({ expireAfterSeconds: 0 });
+  });
+
+  it('publishes a reply on Google and records it on the lead', async () => {
+    const agent = await connected();
+    google.reviews = [review('a')];
+    await allowSync();
+    const [{ id, leadId }] = (await feed(agent)).reviews;
+    const res = await agent.post(`/api/reviews/${id}/reply`).send({ comment: 'Thank you!' });
+    expect(google.reply).toEqual({
+      path: `mybusiness.googleapis.com/v4/${SHOP}/reviews/a/reply`, method: 'PUT', body: { comment: 'Thank you!' },
+    });
+    expect(res.body.data.reviews[0]).toMatchObject({ hasReply: true, isNew: false });
+    expect((await agent.get(`/api/leads/${leadId}`)).body.data.activities[0].summary).toMatch(/Replied publicly/);
+    expect((await agent.post(`/api/reviews/${id}/reply`).send({ comment: ' ' })).status).toBe(400);
+
+    const other = await signedIn({ email: 'other@example.com' });
+    const path = `/api/reviews/${id}`;
+    expect((await other.post(`${path}/lead`)).status).toBe(404);
+    const otherGoogle = request.agent(app);
+    await otherGoogle.post('/api/auth/register').send(account({ email: 'third@example.com' }));
+    expect((await otherGoogle.post(`${path}/reply`).send({ comment: 'Hi' })).status).toBe(404);
+  });
+
+  it('shows older reviews from Google without storing them', async () => {
+    google.reviews = [review('a')];
+    const agent = await connected();
+    expect((await agent.get('/api/reviews/older')).body.data).toEqual({ reviews: [], nextPageToken: null });
+    google.nextPageToken = 'page-2';
+    const { data } = (await agent.get('/api/reviews/older')).body;
+    expect([data.reviews[0].reviewerName, data.nextPageToken]).toEqual(['Reviewer older', 'page-3']);
+    expect(await Review.countDocuments()).toBe(1);
+  });
+
+  it('stops asking every few minutes while Google refuses access', async () => {
+    await connected();
+    google.reviewStatus = 429;
+    const count = () => google.calls.filter((c) => c.path.endsWith('/reviews')).length;
+    const ago = (minutes) =>
+      GoogleConnection.updateMany({}, { $set: { syncStartedAt: new Date(Date.now() - minutes * 60_000) } });
+    await ago(10);
+    await runJobs(app.locals.googleDeps, APP_URL);
+    const before = count();
+    await ago(10);
+    await runJobs(app.locals.googleDeps, APP_URL);
+    expect(count()).toBe(before);
+    await ago(61);
+    await runJobs(app.locals.googleDeps, APP_URL);
+    expect(count()).toBe(before + 1);
   });
 
   it('expires stored reviews after 30 days', async () => {

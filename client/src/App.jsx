@@ -3,8 +3,11 @@ import { Layout } from './components/Layout.jsx';
 import { ErrorState, Loading } from './components/States.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { ReviewsProvider } from './context/ReviewsContext.jsx';
+import { ForgotPasswordPage, JoinPage, ResetPasswordPage, VerifyEmailPage } from './pages/AccountLinkPages.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { EditLeadPage } from './pages/EditLeadPage.jsx';
+import { EmailSettingsPage } from './pages/EmailSettingsPage.jsx';
+import { EnquiryPage } from './pages/EnquiryPage.jsx';
 import { FollowUpsPage } from './pages/FollowUpsPage.jsx';
 import { GooglePage } from './pages/GooglePage.jsx';
 import { LeadDetailPage } from './pages/LeadDetailPage.jsx';
@@ -12,6 +15,7 @@ import { LeadsPage } from './pages/LeadsPage.jsx';
 import { NewLeadPage } from './pages/NewLeadPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
+import { SettingsPage } from './pages/SettingsPage.jsx';
 import { SignInPage } from './pages/SignInPage.jsx';
 
 function SignedInOnly() {
@@ -28,6 +32,11 @@ function SignedInOnly() {
       <Layout />
     </ReviewsProvider>
   );
+}
+
+function OwnerOnly() {
+  const { user } = useAuth();
+  return user.isOwner ? <Outlet /> : <Navigate to="/" replace />;
 }
 
 function SignedOutOnly() {
@@ -51,7 +60,14 @@ export function App() {
       <Route element={<SignedOutOnly />}>
         <Route path="/sign-in" element={<SignInPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
+      {/* Emailed links, which must work whether or not someone is signed in. */}
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/join" element={<JoinPage />} />
+      {/* For customers, who have no account. */}
+      <Route path="/enquire/:slug" element={<EnquiryPage />} />
       <Route element={<SignedInOnly />}>
         <Route index element={<DashboardPage />} />
         <Route path="/leads" element={<LeadsPage />} />
@@ -59,7 +75,11 @@ export function App() {
         <Route path="/leads/:id" element={<LeadDetailPage />} />
         <Route path="/leads/:id/edit" element={<EditLeadPage />} />
         <Route path="/follow-ups" element={<FollowUpsPage />} />
-        <Route path="/google" element={<GooglePage />} />
+        <Route element={<OwnerOnly />}>
+          <Route path="/emails" element={<EmailSettingsPage />} />
+          <Route path="/google" element={<GooglePage />} />
+        </Route>
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -69,10 +69,10 @@ describe('authentication', () => {
     expect(injected.status).toBe(400);
   });
 
-  it('limits repeated failed sign-ins', async () => {
-    const limited = createApp({ ...testConfig, authRateLimit: 2 });
+  it('limits repeated failed sign-ins, across restarts and servers', async () => {
+    const servers = [1, 2, 3].map(() => createApp({ ...testConfig, authRateLimit: 2 }));
     const attempt = () =>
-      request(limited).post('/api/auth/login').send({ email: 'a@example.com', password: 'wrong' });
+      request(servers.pop()).post('/api/auth/login').send({ email: 'a@example.com', password: 'wrong' });
     expect((await attempt()).status).toBe(401);
     expect((await attempt()).status).toBe(401);
     const blocked = await attempt();

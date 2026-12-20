@@ -37,7 +37,7 @@ const Connect = () => (
       Sign in with the Google account that owns or manages your Business Profile. Google confirms which verified
       businesses are yours, and you choose one.
     </p>
-    <p className="hint">LeadLoop reads your reviews. It never posts replies or changes your profile.</p>
+    <p className="hint">LeadLoop reads your reviews and publishes only the replies you write. It never changes your profile.</p>
     <div className="actions">
       <GoogleButton mode="connect">Connect Google</GoogleButton>
     </div>
@@ -114,6 +114,7 @@ function Connected({ connection, onChange }) {
   const { user } = useAuth();
   const { accept, refresh } = useReviews();
   const check = useSubmit(async () => accept(await api.syncReviews()));
+  const autoLead = useSubmit(async (value) => accept(await api.saveReviewSettings({ autoLead: value })));
   const disconnect = useSubmit(async () => {
     await api.disconnectGoogle();
     await refresh();
@@ -144,8 +145,22 @@ function Connected({ connection, onChange }) {
         )}
       </dl>
       <p className="hint">
-        Reviews are checked every few minutes while LeadLoop is open. Google allows them to be kept here for up to 30 days.
+        Reviews are checked every few minutes. Google allows them to be kept here for up to 30 days.
       </p>
+      {connection.hasLocation && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={connection.autoLead}
+              disabled={autoLead.pending}
+              onChange={(event) => autoLead.submit(event.target.checked)}
+            />
+            <span>Turn new reviews into leads</span>
+          </label>
+          <FormError error={autoLead.error} />
+        </>
+      )}
       <div className="actions">
         {connection.problem === 'reconnect' && <GoogleButton mode="connect">Connect Google again</GoogleButton>}
         {connection.hasLocation && connection.problem !== 'reconnect' && (

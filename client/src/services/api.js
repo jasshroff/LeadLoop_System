@@ -16,7 +16,7 @@ export const setUnauthorizedHandler = (handler) => {
   onUnauthorized = handler;
 };
 
-async function request(path, { method = 'GET', body, signal } = {}) {
+async function request(path, { method = 'GET', body, signal, withMeta = false } = {}) {
   let response;
   try {
     response = await fetch(`${BASE_URL}/api${path}`, {
@@ -37,7 +37,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
 
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => null);
-  if (response.ok && payload) return payload.data;
+  if (response.ok && payload) return withMeta ? payload : payload.data;
 
   if (response.status === 401) onUnauthorized();
   throw new ApiError({
@@ -61,13 +61,20 @@ export const api = {
   me: () => request('/auth/me'),
   register: (body) => request('/auth/register', { method: 'POST', body }),
   login: (body) => request('/auth/login', { method: 'POST', body }),
+  authOptions: (signal) => request('/auth/options', { signal }),
+  forgotPassword: (email) => request('/auth/forgot', { method: 'POST', body: { email } }),
+  resetPassword: (token, password) => request('/auth/reset', { method: 'POST', body: { token, password } }),
+  verifyEmail: (token) => request('/auth/verify', { method: 'POST', body: { token } }),
+  resendVerification: () => request('/auth/verify/resend', { method: 'POST' }),
+  invitation: (token) => request('/auth/invitation', { method: 'POST', body: { token } }),
+  join: (body) => request('/auth/join', { method: 'POST', body }),
   logout: () => request('/auth/logout', { method: 'POST' }),
 
   dashboard: (signal) => request('/dashboard/summary', { signal }),
 
   listLeads: (filters, signal) => {
     const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
-    return request(`/leads?${query}`, { signal });
+    return request(`/leads?${query}`, { signal, withMeta: true }); // { data, meta }
   },
   getLead: (id, signal) => request(leadPath(id), { signal }),
   createLead: (body) => request('/leads', { method: 'POST', body }),
@@ -75,6 +82,29 @@ export const api = {
   changeStage: (id, stage) => request(`${leadPath(id)}/stage`, { method: 'PATCH', body: { stage } }),
   addActivity: (id, body) => request(`${leadPath(id)}/activities`, { method: 'POST', body }),
   deleteLead: (id) => request(leadPath(id), { method: 'DELETE' }),
+  sendThankYou: (id) => request(`${leadPath(id)}/thank-you`, { method: 'POST' }),
+
+  emailLead: (id, body) => request(`${leadPath(id)}/emails`, { method: 'POST', body }),
+
+  enquiryForm: (slug, signal) => request(`/enquiries/${encodeURIComponent(slug)}`, { signal }),
+  sendEnquiry: (slug, body) => request(`/enquiries/${encodeURIComponent(slug)}`, { method: 'POST', body }),
+  enquirySettings: (signal) => request('/settings/enquiry', { signal }),
+  saveEnquirySettings: (body) => request('/settings/enquiry', { method: 'PUT', body }),
+  replaceEnquiryLink: () => request('/settings/enquiry/link', { method: 'POST' }),
+
+  team: (signal) => request('/settings/team', { signal }),
+  inviteMember: (email) => request('/settings/team/invitations', { method: 'POST', body: { email } }),
+  cancelInvitation: (id) => request(`/settings/team/invitations/${id}`, { method: 'DELETE' }),
+  removeMember: (id) => request(`/settings/team/members/${id}`, { method: 'DELETE' }),
+
+  account: (signal) => request('/settings/account', { signal }),
+  updateProfile: (body) => request('/settings/profile', { method: 'PUT', body }),
+  changePassword: (body) => request('/settings/password', { method: 'PUT', body }),
+
+  emailSettings: (signal) => request('/settings/email', { signal }),
+  saveEmailSettings: (body) => request('/settings/email', { method: 'PUT', body }),
+
+  disconnectGmail: () => request('/settings/email/connection', { method: 'DELETE' }),
 
   googleStatus: (signal) => request('/google/status', { signal }),
   googleLocations: (signal) => request('/google/locations', { signal }),
@@ -82,6 +112,10 @@ export const api = {
   disconnectGoogle: () => request('/google/connection', { method: 'DELETE' }),
 
   reviews: () => request('/reviews'),
+  olderReviews: (pageToken) => request(`/reviews/older?${new URLSearchParams(pageToken ? { pageToken } : {})}`),
+  replyToReview: (id, comment) => request(`/reviews/${id}/reply`, { method: 'POST', body: { comment } }),
+  addReviewAsLead: (id) => request(`/reviews/${id}/lead`, { method: 'POST' }),
+  saveReviewSettings: (body) => request('/reviews/settings', { method: 'PUT', body }),
   syncReviews: () => request('/reviews/sync', { method: 'POST' }),
   markReviewsSeen: (ids) => request('/reviews/seen', { method: 'POST', body: { ids } }),
 };

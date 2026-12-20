@@ -19,6 +19,7 @@ export function ActivityForm({ lead, onSaved, onCancel }) {
         nextFollowUpOn: nextFollowUpOn || null,
       });
       setSummary('');
+      setNextFollowUpOn(updated.nextFollowUpOn ?? '');
       onSaved(updated);
     } catch (err) {
       setErrors(err.fields ?? {});

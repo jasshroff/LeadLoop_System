@@ -40,6 +40,9 @@ export function SignInPage() {
       </form>
       <GoogleButton mode="signin">Sign in with Google</GoogleButton>
       <p>
+        <Link to="/forgot-password">Forgotten your password?</Link>
+      </p>
+      <p>
         New to LeadLoop?{' '}
         <Link to="/register" state={location.state}>
           Create an account

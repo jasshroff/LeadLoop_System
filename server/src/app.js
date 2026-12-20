@@ -11,8 +11,12 @@ import { requireAuth } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { checkOrigin } from './middleware/origin.js';
 import { authRoutes } from './routes/authRoutes.js';
+import { enquiryRoutes } from './routes/enquiryRoutes.js';
 import { googleRoutes } from './routes/googleRoutes.js';
 import { leadRoutes } from './routes/leadRoutes.js';
+import { settingsRoutes } from './routes/settingsRoutes.js';
+import { googleApi } from './services/googleApi.js';
+import { createSystemMailer } from './services/mailer.js';
 import { databaseUnavailable } from './utils/errors.js';
 
 const CLIENT_BUILD = fileURLToPath(new URL('../../client/dist', import.meta.url));
@@ -20,6 +24,13 @@ const CLIENT_BUILD = fileURLToPath(new URL('../../client/dist', import.meta.url)
 export function createApp(config) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
+  // What services need to act for an owner at Google. `google` is null until it is set up.
+  const googleDeps = { google: config.google ? googleApi(config.google) : null, secret: config.jwtSecret };
+  app.locals.googleDeps = googleDeps;
+  app.locals.accountMail = {
+    mailer: config.smtp ? createSystemMailer(config.smtp) : null,
+    appUrl: config.appUrl,
+  };
   app.use(helmet());
 
   const api = express.Router();
@@ -39,9 +50,11 @@ export function createApp(config) {
   api.use((_req, _res, next) => next(isDbReady() ? undefined : databaseUnavailable()));
 
   api.use('/auth', authRoutes(config));
+  api.use('/enquiries', enquiryRoutes(config));
   api.get('/dashboard/summary', requireAuth(config), summary);
   api.use('/leads', requireAuth(config), leadRoutes);
-  const { google, reviews } = googleRoutes(config);
+  api.use('/settings', requireAuth(config), settingsRoutes(config));
+  const { google, reviews } = googleRoutes(config, googleDeps);
   api.use('/google', google);
   api.use('/reviews', reviews);
   api.use(notFoundHandler);

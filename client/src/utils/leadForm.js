@@ -28,17 +28,12 @@ export function toPayload(values) {
   };
 }
 
-export function validateLead(values) {
+/** Shared by the lead form and the public enquiry form. */
+export function validateContact(values, { contactOptional = false } = {}) {
   const errors = {};
-  const get = (key) => values[key].trim();
-
-  if (!get('contactName')) errors.contactName = 'Enter a contact name.';
-  if (!get('serviceRequested')) errors.serviceRequested = 'Enter the service they need.';
-  if (!values.source) errors.source = 'Choose where this lead came from.';
-
-  const phone = get('phone');
-  const email = get('email');
-  if (!phone && !email) {
+  const phone = values.phone.trim();
+  const email = values.email.trim();
+  if (!contactOptional && !phone && !email) {
     errors.phone = CONTACT_REQUIRED;
     errors.email = CONTACT_REQUIRED;
   }
@@ -48,6 +43,19 @@ export function validateLead(values) {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     errors.email = 'Enter a valid email address.';
   }
+  return errors;
+}
+
+/** Leads from Google reviews need no contact details, because Google does not share them. */
+export function validateLead(values, { contactOptional = false } = {}) {
+  const errors = {};
+  const get = (key) => values[key].trim();
+
+  if (!get('contactName')) errors.contactName = 'Enter a contact name.';
+  if (!get('serviceRequested')) errors.serviceRequested = 'Enter the service they need.';
+  if (!values.source) errors.source = 'Choose where this lead came from.';
+
+  Object.assign(errors, validateContact(values, { contactOptional }));
 
   const value = get('estimatedValue');
   if (/^-/.test(value)) errors.estimatedValue = 'The amount cannot be negative.';

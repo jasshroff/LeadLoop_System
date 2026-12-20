@@ -1,0 +1,26 @@
+import { z } from 'zod';
+import { newPassword, profileFields } from './authSchemas.js';
+import { emailAddress } from './common.js';
+
+// Email is absent: it identifies the account and must keep matching the connected Gmail.
+export const profileSchema = z.strictObject({
+  ...profileFields,
+  exchangeRate: z
+    .number({ error: 'Enter a rate, such as 83.5.' })
+    .positive('The rate must be more than zero.')
+    .max(1_000_000, 'That rate is too large.')
+    .optional(),
+});
+
+/** Team members can change only their own name; the rest belongs to the business. */
+export const memberProfileSchema = z.strictObject({ name: profileFields.name });
+
+export const passwordSchema = z.strictObject({
+  // Left out only by owners who registered with Google and have no password yet.
+  currentPassword: z.string({ error: 'Enter your current password.' }).max(200, 'That password is too long.').optional(),
+  newPassword,
+});
+
+export const enquirySettingsSchema = z.strictObject({ enabled: z.boolean({ error: 'Choose on or off.' }) });
+
+export const inviteSchema = z.strictObject({ email: emailAddress });
