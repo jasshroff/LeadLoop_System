@@ -111,6 +111,47 @@ Google does not accept network addresses such as `192.168.1.5`, so connect from 
 
 These need a mail account for LeadLoop itself, because someone who is locked out cannot use their own Gmail connection. For Gmail, use `smtp.gmail.com`, port `587` and an [app password](https://myaccount.google.com/apppasswords).
 
+## Deployment
+
+The repository includes a [Render](https://render.com) Blueprint, `render.yaml`. It describes one web service, in Render's Singapore region, that runs the API and serves the built client, so cookies stay on one site.
+
+### Before you deploy
+
+1. **Database:** in MongoDB Cloud, create a database user with a strong password just for LeadLoop. Under **Network Access**, allow `0.0.0.0/0`, because Render's free plan has no fixed outgoing address. That leaves the password as the only protection, so keep it long and random.
+2. **Code:** merge into `main` and push. Render deploys from GitHub.
+
+### Deploy
+
+1. In Render, choose **New > Blueprint**, connect the GitHub repository, and select `main`.
+2. Render reads `render.yaml`:
+   - it sets `NODE_ENV=production` and `TRUST_PROXY=1`;
+   - it generates a random `JWT_SECRET`;
+   - it asks for `MONGODB_URI` and `APP_URL`.
+3. For `APP_URL`, enter the service's address, such as `https://leadloop.onrender.com`. If Render gives the service a different address, change `APP_URL` to match and redeploy.
+4. Render builds with `npm ci --include=dev && npm run build` and starts with `npm start`. A deploy counts as healthy once `/api/health` answers, which needs MongoDB to be reachable.
+
+### After the first deploy
+
+- **Google sign-in, Gmail and reviews:** add `https://<your address>/api/google/callback` as a redirect address in Google Cloud Console. Then add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the service's environment in Render.
+- **Enquiry form:** copy the link from **Settings** on the live site and test it from a phone.
+- **Don't run `npm run seed`** on the live database. It refuses in production anyway.
+
+### What to know about the free plan
+
+- **It sleeps after 15 minutes without visitors** and takes about a minute to wake. While asleep, review checks and daily reminders don't run.
+- **Outgoing mail is blocked on ports 465 and 587**, so password-reset emails cannot be sent. Gmail thank-you emails still work.
+- A paid plan removes both limits.
+
+### Rehearsed on this computer
+
+On 21 December 2026, a clean copy was installed and built the way Render does, then started with production settings.
+
+- It refused to start without `TRUST_PROXY`, or with an `http://` `APP_URL`.
+- With correct settings, `/api/health` answered 200 and deep links served the app.
+- Both cookies came back `Secure` on an HTTPS request.
+
+Nothing has been deployed to Render yet.
+
 ## How it works
 
 ```text
@@ -153,8 +194,8 @@ On 21 December 2026, Code0's Security Reviewer checked the code at commit `55d3f
 | 4 | Reset emails were not limited per person, and each request cancelled the previous link | Fixed by Code0: one email every five minutes, and earlier links keep working |
 | 5a | A wrong `TRUST_PROXY` let one visitor block sign-in for everyone, or avoid the limit | Fixed by Code0: required in production, with a limit per account as well. The number itself must still be right |
 | 5b | The demo seed ran in production with the example password | Fixed by Code0: both are refused |
-| 5c | The session cookie is not `Secure` when `NODE_ENV` is not `production` | Open |
-| 5d | `APP_URL` may start with `http://` in production, so emailed links would not be encrypted | Open |
+| 5c | The session cookie was not `Secure` when `NODE_ENV` was not `production` | Fixed: every cookie is `Secure` on any HTTPS visit, and whenever `APP_URL` uses `https://` |
+| 5d | `APP_URL` could start with `http://` in production, so emailed links would not be encrypted | Fixed: the server refuses to start in production unless `APP_URL` uses `https://` (`localhost` excepted) |
 
 Smaller gaps remain in two of the fixes. For finding 2, joining a team counts only failed attempts, and the confirmation email includes the name as typed. For finding 3, `evil.xn--p1ai` and `evil。com` (with a full-width dot) are still accepted.
 
@@ -164,7 +205,7 @@ Checked between 18 and 21 December 2026 on macOS with Node 22.23 and Chrome. Mos
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 144 server and 16 client tests passed |
+| `npm test` | 154 server and 16 client tests passed |
 | `npm run build` | Passed |
 | `npm audit` | 0 vulnerabilities |
 | Register, sign in, refresh, sign out, wrong password, duplicate email | Passed in the browser and in tests |
@@ -243,7 +284,7 @@ Everything below comes from Code0's saved notes and plan and from the git histor
   - reset emails go out at most once every five minutes.
 - **What I decided:** after many wrong passwords for one account, block strangers but not browsers that have signed in to it before. Blocking everyone would let anyone who knows an owner's email keep them out. The rejected alternative was no limit per account at all.
 - **Checked independently:** the code has the changes the plan describes, and all 144 server and 16 client tests pass on `main`. The plan's check of sign-in limits from two networks needs a live host, so it has not been done.
-- **Still open:** findings 5c and 5d, and the smaller gaps listed under [Security review status](#security-review-status).
+- **Afterwards:** findings 5c and 5d were fixed without Code0, with new tests in `server/tests/deployment.test.js`. The smaller gaps listed under [Security review status](#security-review-status) are still open.
 
 ### Other tools
 
@@ -257,7 +298,8 @@ Most of the application was written with an AI coding assistant, Claude Code. Co
 
 ## Limitations
 
-- **Not deployed yet.** The enquiry form link works for customers only once the app has a public address.
+- **Not deployed yet.** The project is ready for Render (see [Deployment](#deployment)); the enquiry form link works for customers only once it is live.
+- **Password-reset emails need a paid host plan, or another host.** Render's free plan blocks outgoing mail on ports 465 and 587. Gmail thank-you emails are unaffected, because they use Google's web API.
 - **Google reviews need Google's approval.** Until then, Google refuses every request (error 429), and no review leads arrive.
 - **Gmail needs verification for public use.** Gmail sending works for test users now. Before a public launch, Google must verify the app, and in testing mode access may end after about 7 days.
 - **No reviewer contact details.** Google never shares a reviewer's email or phone number. Owners reach reviewers through a public reply.
