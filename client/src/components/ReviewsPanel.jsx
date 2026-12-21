@@ -13,6 +13,8 @@ export const PROBLEMS = {
   reconnect: 'Google access has ended, so new reviews are not arriving. Connect Google again.',
   'no-access':
     'Google is refusing access to reviews. This app’s Google project may still be waiting for approval.',
+  'api-disabled':
+    'The Google My Business API, which provides reviews, is switched off in this app’s Google Cloud project. Enable it there, wait a few minutes, then check again.',
   unavailable: 'Google could not be reached. LeadLoop will keep trying.',
 };
 const SHOWN_AT_FIRST = 5;

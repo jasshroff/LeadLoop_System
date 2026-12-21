@@ -68,6 +68,7 @@ const FAILURES = {
   reconnect: 'Gmail access has ended. Connect Gmail again on the Emails page.',
   'no-access':
     'Google refused to send this email. The Gmail API may be switched off for this app, or your Gmail sending limit reached.',
+  'api-disabled': 'The Gmail API is switched off in this app’s Google Cloud project.',
   unavailable: 'Gmail could not be reached. Please try again later.',
 };
 

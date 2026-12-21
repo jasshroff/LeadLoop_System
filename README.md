@@ -105,7 +105,7 @@ On a live server:
 1. Create a project in [Google Cloud Console](https://console.cloud.google.com) and an OAuth client of type **Web application**, with the redirect address `http://localhost:5173/api/google/callback`.
 2. On the consent screen, add each owner's Google account as a test user while the app is in testing.
 3. **For Gmail:** enable the Gmail API and add the scope `https://www.googleapis.com/auth/gmail.send`. Owners then click **Connect Gmail** on the **Emails** page. The Google account must match the email they registered with.
-4. **For reviews:** [request Business Profile API access](https://developers.google.com/my-business/content/prereqs). Google asks for a profile verified and active for 60 days and a website. After approval, enable the three My Business APIs and add the scope `https://www.googleapis.com/auth/business.manage`.
+4. **For reviews:** [request Business Profile API access](https://developers.google.com/my-business/content/prereqs). Google asks for a profile verified and active for 60 days and a website. After approval, enable all three APIs: **My Business Account Management**, **My Business Business Information** and **Google My Business** (`mybusiness.googleapis.com`), which provides the reviews. Then add the scope `https://www.googleapis.com/auth/business.manage`.
 
 Google does not accept network addresses such as `192.168.1.5`, so connect from `localhost` or a public address.
 

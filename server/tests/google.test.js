@@ -70,7 +70,7 @@ beforeEach(() => {
     if (path.endsWith('/reviews')) {
       return google.reviewStatus === 200
         ? json({ reviews: google.reviews, averageRating: 4.5, totalReviewCount: google.reviews.length, nextPageToken: google.nextPageToken })
-        : json({ error: { status: 'RESOURCE_EXHAUSTED' } }, google.reviewStatus);
+        : json({ error: google.reviewError ?? { status: 'RESOURCE_EXHAUSTED' } }, google.reviewStatus);
     }
     throw new Error(`Unexpected request to ${path}`);
   });
@@ -371,6 +371,28 @@ describe('review feed', () => {
     const { data } = (await agent.get('/api/reviews/older')).body;
     expect([data.reviews[0].reviewerName, data.nextPageToken]).toEqual(['Reviewer older', 'page-3']);
     expect(await Review.countDocuments()).toBe(1);
+  });
+
+  it('says when the reviews API is switched off, and recovers once it is enabled', async () => {
+    const agent = await connected();
+    google.reviews = [review('a')];
+    google.reviewStatus = 403;
+    google.reviewError = {
+      status: 'PERMISSION_DENIED',
+      details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED' }],
+    };
+    await allowSync();
+    expect((await feed(agent)).connection.problem).toBe('api-disabled');
+    expect((await agent.get('/api/reviews/older')).body.error.code).toBe('GOOGLE_API_DISABLED');
+
+    google.reviewError = { status: 'PERMISSION_DENIED' };
+    await allowSync();
+    await agent.post('/api/reviews/sync');
+    expect((await feed(agent)).connection.problem).toBe('no-access');
+
+    google.reviewStatus = 200;
+    await GoogleConnection.updateMany({}, { $set: { syncStartedAt: null } });
+    expect(await feed(agent)).toMatchObject({ connection: { problem: null }, newCount: 1 });
   });
 
   it('stops asking every few minutes while Google refuses access', async () => {

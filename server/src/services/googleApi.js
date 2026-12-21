@@ -20,7 +20,7 @@ export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const STARS = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 const TIMEOUT_MS = 10_000;
 
-/** `problem` is what the owner can act on: reconnect, no-access or unavailable. */
+/** `problem` is what the owner can act on: reconnect, no-access, api-disabled or unavailable. */
 export class GoogleError extends Error {
   constructor(problem, detail) {
     super(`Google request failed: ${detail}`);
@@ -35,6 +35,11 @@ const PROBLEM_RESPONSES = {
     502,
     'GOOGLE_NO_ACCESS',
     'Google refused access. LeadLoop’s Google project may still be waiting for Business Profile API approval.',
+  ],
+  'api-disabled': [
+    502,
+    'GOOGLE_API_DISABLED',
+    'A Google API that LeadLoop needs is switched off in its Google Cloud project.',
   ],
   unavailable: [502, 'GOOGLE_UNAVAILABLE', 'Google did not respond. Please try again shortly.'],
 };
@@ -55,6 +60,11 @@ async function call(url, options = {}) {
   const reason = typeof body?.error === 'string' ? body.error : body?.error?.status;
   const detail = `${response.status} ${reason ?? ''}`.trim();
   if (response.status === 401 || reason === 'invalid_grant') throw new GoogleError('reconnect', detail);
+  // Approval does not switch the APIs on: each one must also be enabled in Google Cloud.
+  const details = Array.isArray(body?.error?.details) ? body.error.details : [];
+  if (details.some((item) => item?.reason === 'SERVICE_DISABLED')) {
+    throw new GoogleError('api-disabled', `${detail} SERVICE_DISABLED (${new URL(url).hostname})`);
+  }
   // Projects awaiting Google's approval have a quota of 0, which is reported as 429.
   if (response.status === 403 || response.status === 429) throw new GoogleError('no-access', detail);
   throw new GoogleError('unavailable', detail);

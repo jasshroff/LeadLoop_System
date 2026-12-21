@@ -35,6 +35,9 @@ function GmailPanel({ settings, onChange }) {
           Google refused the last email. The Gmail API may be switched off for this app, or your sending limit reached.
         </p>
       )}
+      {connection?.problem === 'api-disabled' && (
+        <p className="form-error">Google refused the last email. The Gmail API is switched off in this app’s Google Cloud project.</p>
+      )}
       <FormError error={error} />
       <p>
         {connection

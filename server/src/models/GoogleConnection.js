@@ -19,7 +19,7 @@ const googleConnectionSchema = new mongoose.Schema(
     totalReviews: { type: Number, default: null },
     syncStartedAt: { type: Date, default: null },
     lastSyncedAt: { type: Date, default: null },
-    problem: { type: String, enum: ['reconnect', 'no-access', 'unavailable', null], default: null },
+    problem: { type: String, enum: ['reconnect', 'no-access', 'api-disabled', 'unavailable', null], default: null },
   },
   { timestamps: true },
 );

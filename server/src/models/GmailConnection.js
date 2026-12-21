@@ -7,7 +7,7 @@ const gmailConnectionSchema = new mongoose.Schema(
     googleEmail: { type: String, required: true },
     // Encrypted; see utils/secretBox.js.
     refreshToken: { type: String, required: true, select: false },
-    problem: { type: String, enum: ['reconnect', 'no-access', 'unavailable', null], default: null },
+    problem: { type: String, enum: ['reconnect', 'no-access', 'api-disabled', 'unavailable', null], default: null },
   },
   { timestamps: true },
 );
