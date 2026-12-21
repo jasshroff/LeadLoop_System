@@ -8,9 +8,15 @@ const DEVICE_COOKIE = 'leadloop_device';
 const DEVICE_DAYS = 180;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const cookieOptions = (config) => ({
+/**
+ * Secure whenever the visit is over HTTPS, even if NODE_ENV was left unset on a live server.
+ * `req.secure` relies on TRUST_PROXY to see HTTPS that a host's proxy ended.
+ */
+export const isSecureRequest = (req, config) => config.secureCookies || Boolean(req?.secure);
+
+const cookieOptions = (config, req) => ({
   httpOnly: true,
-  secure: config.isProduction,
+  secure: isSecureRequest(req, config),
   sameSite: config.cookieSameSite,
   path: '/',
 });
@@ -23,7 +29,7 @@ export async function startSession(res, user, config) {
     subject: String(user._id),
     expiresIn: `${config.sessionDays}d`,
   });
-  res.cookie(SESSION_COOKIE, token, { ...cookieOptions(config), maxAge });
+  res.cookie(SESSION_COOKIE, token, { ...cookieOptions(config, res.req), maxAge });
   rememberBrowser(res, user.email, config);
 }
 
@@ -39,7 +45,7 @@ export function rememberBrowser(res, email, config) {
     jwtid: randomUUID(),
     expiresIn: `${DEVICE_DAYS}d`,
   });
-  res.cookie(DEVICE_COOKIE, token, { ...cookieOptions(config), path: '/api/auth', maxAge: DEVICE_DAYS * DAY_MS });
+  res.cookie(DEVICE_COOKIE, token, { ...cookieOptions(config, res.req), path: '/api/auth', maxAge: DEVICE_DAYS * DAY_MS });
 }
 
 /** The ID of a browser that has signed in to this account before, or null. */
@@ -64,7 +70,7 @@ function readToken(token, config) {
 export async function endSession(req, res, config) {
   const filter = readToken(req.cookies?.[SESSION_COOKIE], config);
   if (filter) await Session.deleteOne(filter);
-  res.clearCookie(SESSION_COOKIE, cookieOptions(config));
+  res.clearCookie(SESSION_COOKIE, cookieOptions(config, req));
 }
 
 export const endAllSessions = (userId) => Session.deleteMany({ userId });

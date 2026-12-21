@@ -21,7 +21,7 @@ import {
   setAutoLead,
   syncReviews,
 } from '../services/reviewService.js';
-import { SESSION_COOKIE, findSession, startSession } from '../services/sessionService.js';
+import { SESSION_COOKIE, findSession, isSecureRequest, startSession } from '../services/sessionService.js';
 import { isTimeZone } from '../utils/dates.js';
 import { ApiError } from '../utils/errors.js';
 
@@ -37,21 +37,21 @@ const same = (a, b) =>
 
 export function googleController(config, deps) {
   const { google } = deps;
-  const stateCookie = {
+  const stateCookie = (req) => ({
     httpOnly: true,
-    secure: config.isProduction,
+    secure: isSecureRequest(req, config),
     sameSite: 'lax', // must survive the top-level redirect back from Google
     path: '/api/google',
-  };
+  });
   const toClient = (path) => `${config.google.appUrl}${path}`;
 
   /** Remembers the request in a signed cookie, and returns Google's address for it. */
-  function beginGoogle(res, { mode, owner, timeZone, sameSite = stateCookie.sameSite }) {
+  function beginGoogle(res, { mode, owner, timeZone, sameSite = 'lax' }) {
     const state = randomBytes(24).toString('base64url');
     const verifier = randomBytes(32).toString('base64url');
     const pending = { purpose: 'google', mode, state, verifier, timeZone, userId: owner ? String(owner._id) : null };
     const token = jwt.sign(pending, config.jwtSecret, { expiresIn: `${STATE_MINUTES}m` });
-    res.cookie(STATE_COOKIE, token, { ...stateCookie, sameSite, maxAge: STATE_MINUTES * 60 * 1000 });
+    res.cookie(STATE_COOKIE, token, { ...stateCookie(res.req), sameSite, maxAge: STATE_MINUTES * 60 * 1000 });
     return google.authorizeUrl({
       state,
       challenge: createHash('sha256').update(verifier).digest('base64url'),
@@ -98,7 +98,7 @@ export function googleController(config, deps) {
 
     /** A browser navigation, so every outcome is a redirect rather than JSON. */
     async callback(req, res) {
-      res.clearCookie(STATE_COOKIE, stateCookie);
+      res.clearCookie(STATE_COOKIE, stateCookie(req));
       let pending;
       try {
         pending = jwt.verify(req.cookies[STATE_COOKIE] ?? '', config.jwtSecret, { algorithms: ['HS256'] });

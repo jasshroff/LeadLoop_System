@@ -1,6 +1,6 @@
 # LeadLoop: implementation
 
-This document describes how LeadLoop is built as of 21 December 2026, on `main` at `fdfefad`, after the fixes for security findings 1 to 5b. It replaces the original project plan, which was written before any code existed. [README.md](README.md) covers setup, features and Code0 usage.
+This document describes how LeadLoop is built as of 21 December 2026, after the fixes for security findings 1 to 5d. It replaces the original project plan, which was written before any code existed. [README.md](README.md) covers setup, features and Code0 usage.
 
 ## 1. Problem and scope
 
@@ -59,7 +59,7 @@ React page → services/api.js → Express route → middleware (auth, validatio
   - `googleApi.js` is the only module that talks to Google.
 - **Database:** MongoDB through Mongoose. Indexes are created explicitly at startup. Queries fail fast, rather than queueing, while the database is down, and the API answers 503.
 - **Background jobs (`services/jobs.js`):** every five minutes the API syncs Google reviews and sends due reminders. Each job claims its work with an atomic update first, so several servers never repeat it.
-- **Hosting:** in production the API serves the built client from one origin, which keeps cookies first-party.
+- **Hosting:** in production the API serves the built client from one origin, which keeps cookies first-party. `render.yaml` describes this as one Render web service, with Node pinned to version 22 by `.node-version`.
 
 ## 3. Data model
 
@@ -139,8 +139,8 @@ Code0's Security Reviewer reviewed commit `55d3f50` on 21 December 2026, and aga
 | 4 | Reset emails could flood one person, and each cancelled the previous link | Fixed by Code0 in `221475b`: one email per person every five minutes (`User.resetSentAt`); earlier links keep working until one is used |
 | 5a | A wrong `TRUST_PROXY` let one visitor block sign-in for everyone, or avoid the limit | Fixed by Code0 in `221475b`: required in production, plus a per-account limit that spares browsers known through the `leadloop_device` cookie |
 | 5b | The demo seed ran in production with the example password | Fixed by Code0 in `221475b`: `loadDemoPassword` refuses both |
-| 5c | The session cookie is not `Secure` when `NODE_ENV` is not `production` | Open |
-| 5d | `APP_URL` may use `http://` in production, so emailed links would not be encrypted | Open |
+| 5c | The session cookie was not `Secure` when `NODE_ENV` was not `production` | Fixed: `isSecureRequest` marks every cookie `Secure` on an HTTPS request (seen through `TRUST_PROXY`) or when `APP_URL` uses `https://` (`services/sessionService.js`) |
+| 5d | `APP_URL` could use `http://` in production | Fixed: `loadConfig` refuses it, except for `localhost` (`config/env.js`) |
 
 Smaller gaps remain:
 - joining a team counts only failed attempts;
@@ -149,7 +149,7 @@ Smaller gaps remain:
 
 ## 7. Testing
 
-- **Server:** 144 tests in `server/tests`, using Supertest against the real Express app and an in-memory MongoDB. Google and Gmail are replaced by a fake `fetch`, and a separate replica-set test covers transactions. They cover:
+- **Server:** 154 tests in `server/tests`, using Supertest against the real Express app and an in-memory MongoDB. Google and Gmail are replaced by a fake `fetch`, and a separate replica-set test covers transactions. They cover:
   - validation and ownership;
   - follow-up dates either side of midnight;
   - race conditions, such as simultaneous sign-ups, edits and sends;
@@ -157,7 +157,7 @@ Smaller gaps remain:
   - review sync, email limits and the enquiry form.
 - **Client:** 16 tests in `client/tests` for the lead form, money formatting and contact links.
 - **Browser:** scripted Chrome runs with Playwright covered every main workflow, against temporary databases and simulated Google and mail servers. These scripts are not in the repository.
-- **Last run:** 21 December 2026 on `main` at `fdfefad`: all 160 tests passed, `npm run build` passed, and `npm audit` found 0 vulnerabilities.
+- **Last run:** 21 December 2026, after the fixes for 5c and 5d: all 170 tests passed, `npm run build` passed, and `npm audit` found 0 vulnerabilities.
 
 ## 8. Branches
 
@@ -167,9 +167,9 @@ Smaller gaps remain:
 
 ## 9. Next steps
 
-1. Fix findings 5c and 5d and the smaller gaps above.
+1. Fix the smaller gaps above.
 2. Check Code0's finding 1 screens in a browser: paused team members and the password prompts.
-3. Deploy, for example as one Render service with MongoDB Cloud, and test the enquiry form from a phone.
+3. Deploy with the Render Blueprint in `render.yaml` (see the README's Deployment section). Then check the sign-in limits from two networks, and test the enquiry form from a phone.
 4. Test with live Google services: Gmail sending as a test user, then reviews after Business Profile approval.
 5. Before a public launch:
    - get Google to verify the app;

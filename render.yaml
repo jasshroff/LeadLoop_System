@@ -1,0 +1,28 @@
+# Render Blueprint: one web service that runs the API and serves the built client.
+# Create it from the Render dashboard with New > Blueprint, then fill in the prompted values.
+# Secrets are never written here: `sync: false` values are entered in the dashboard.
+services:
+  - type: web
+    name: leadloop
+    runtime: node
+    plan: free
+    region: singapore
+    # NODE_ENV is production below, which would make a plain install skip the build tools.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    # Answers 503 until MongoDB is reachable, so a deploy with a wrong database URL fails visibly.
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render's load balancer is the one proxy in front of the app.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      # The service's own address, such as https://leadloop.onrender.com.
+      - key: APP_URL
+        sync: false

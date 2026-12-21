@@ -84,6 +84,12 @@ export function loadConfig(env = process.env) {
   if ((google || smtp) && !/^https?:\/\/[^/]+$/.test(appUrl)) {
     problems.push('APP_URL must be the address people open, such as http://localhost:5173.');
   }
+  // Reset, confirmation and invitation links carry secrets, so a live server must send them
+  // over HTTPS. Only this computer's own address may use plain HTTP.
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(appUrl);
+  if (isProduction && appUrl && !appUrl.startsWith('https://') && !isLocal) {
+    problems.push('APP_URL must start with https:// in production, such as https://leadloop.onrender.com.');
+  }
 
   if (problems.length) {
     throw new Error(`Invalid configuration:\n- ${problems.join('\n- ')}\nSee .env.example.`);
@@ -95,6 +101,8 @@ export function loadConfig(env = process.env) {
     trustProxy,
     clientOrigins,
     cookieSameSite,
+    // Also true for any HTTPS request; see isSecureRequest.
+    secureCookies: isProduction || appUrl.startsWith('https://'),
     mongoUri: env.MONGODB_URI,
     jwtSecret: env.JWT_SECRET,
     sessionDays: 7,
