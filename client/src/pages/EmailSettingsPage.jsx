@@ -113,7 +113,8 @@ function SettingsForm({ settings }) {
           <span>Thank new leads automatically</span>
         </label>
         <p className="hint">
-          Sent once, when you add a lead that has an email address. You can untick it for a single lead. Up to{' '}
+          Sent once, when you add a lead that has an email address. Google doesn’t share reviewers’ addresses, so they are
+          thanked when you add one to their lead. You can untick it for a single lead. Up to{' '}
           {settings.dailyLimit} emails a day.
         </p>
         <Field label="Subject" maxLength={150} {...field('subject')} />
@@ -126,7 +127,7 @@ function SettingsForm({ settings }) {
           <dt>{'{service}'}</dt>
           <dd>The service they need</dd>
           <dt>{'{reason}'}</dt>
-          <dd>“visiting” for walk-ins, otherwise “contacting”</dd>
+          <dd>“visiting” for walk-ins, “reviewing” for Google reviewers, otherwise “contacting”</dd>
         </dl>
         <label className="check">
           <input type="checkbox" checked={values.reminders} onChange={(e) => change('reminders', e.target.checked)} />

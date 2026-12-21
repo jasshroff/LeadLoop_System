@@ -29,6 +29,7 @@ export function googleRoutes(config, deps) {
   reviews.put('/settings', requireOwner, validateBody(reviewSettingsSchema), controller.updateReviewSettings);
   reviews.get('/older', controller.requireGoogle, validateQuery(olderSchema), controller.older);
   reviews.post('/:id/lead', controller.addLead);
+  reviews.post('/:id/auto-reply', controller.requireGoogle, controller.autoReply);
   reviews.post('/:id/reply', controller.requireGoogle, validateBody(replySchema), controller.reply);
 
   return { google, reviews };

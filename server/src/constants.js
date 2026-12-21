@@ -15,4 +15,15 @@ Thank you for {reason} {businessName}. We have received your request about "{ser
 Kind regards,
 {businessName}`,
 };
+// Used for Google reviewers while the owner still has the standard wording above, which
+// answers a request rather than a review.
+export const REVIEW_THANK_YOU = {
+  subject: 'Thank you for your review of {businessName}',
+  message: `Hi {leadName},
+
+Thank you for taking the time to review {businessName} on Google. We appreciate your feedback.
+
+Kind regards,
+{businessName}`,
+};
 export const MAX_ESTIMATED_VALUE = 999_999_999.99;

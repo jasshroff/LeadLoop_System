@@ -363,6 +363,32 @@ describe('review feed', () => {
     expect((await otherGoogle.post(`${path}/reply`).send({ comment: 'Hi' })).status).toBe(404);
   });
 
+  it('auto-replies to one chosen review, suited to its rating, and never twice', async () => {
+    const agent = await connected();
+    google.reviews = [review('a'), review('b', { starRating: 'ONE' }), review('c', { reviewer: { isAnonymous: true }, starRating: 'THREE' })];
+    await allowSync();
+    const { reviews } = await feed(agent);
+    const find = (name) => reviews.find((item) => item.reviewerName === name);
+    const [happy, unhappy, anonymous] = [find('Reviewer a'), find('Reviewer b'), find('')];
+    expect(google.reply).toBeUndefined(); // nothing is published until the owner clicks
+    expect(happy.autoReply).toMatch(/^Thank you, Reviewer a, for your 5-star review/);
+    expect(unhappy.autoReply).toMatch(/We are sorry/);
+    expect(anonymous.autoReply).toMatch(/^Thank you for taking the time/);
+    expect((await agent.get(`/api/leads/${happy.leadId}`)).body.data.review.autoReply).toBe(happy.autoReply);
+
+    const auto = (by, id) => by.post(`/api/reviews/${id}/auto-reply`);
+    const after = (await auto(agent, unhappy.id)).body.data.reviews;
+    expect(google.reply.path).toMatch(/\/reviews\/b\/reply$/);
+    expect(google.reply.body).toEqual({ comment: unhappy.autoReply });
+    expect(after.filter((item) => item.hasReply).map((item) => item.id)).toEqual([unhappy.id]);
+    expect(after.find((item) => item.id === unhappy.id).autoReply).toBeNull();
+    expect((await auto(agent, unhappy.id)).body.error.code).toBe('ALREADY_REPLIED');
+
+    const other = request.agent(app);
+    await other.post('/api/auth/register').send(account({ email: 'third@example.com' }));
+    expect((await auto(other, happy.id)).status).toBe(404);
+  });
+
   it('shows older reviews from Google without storing them', async () => {
     google.reviews = [review('a')];
     const agent = await connected();

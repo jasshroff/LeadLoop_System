@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { LeadForm } from '../components/LeadForm.jsx';
 import { PageHeader } from '../components/Layout.jsx';
+import { ThankYouChoice } from '../components/ThankYouChoice.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import { useLoad } from '../utils/useLoad.js';
@@ -26,21 +27,12 @@ export function NewLeadPage() {
       >
         {(values) =>
           canEmail && (
-            <div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  disabled={!values.email.trim()}
-                  checked={Boolean(values.email.trim()) && (choice ?? email.enabled)}
-                  onChange={(event) => setChoice(event.target.checked)}
-                />
-                <span>Send a thank-you email</span>
-              </label>
-              <p className="hint">
-                {values.email.trim() ? `Sent to ${values.email.trim()} when you add this lead.` : 'Add an email address to send one.'}{' '}
-                {user.isOwner && <Link to="/emails">Edit the message</Link>}
-              </p>
-            </div>
+            <ThankYouChoice
+              address={values.email.trim()}
+              checked={choice ?? email.enabled}
+              onChange={setChoice}
+              when="add this lead"
+            />
           )
         }
       </LeadForm>

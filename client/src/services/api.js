@@ -117,6 +117,7 @@ export const api = {
   reviews: () => request('/reviews'),
   olderReviews: (pageToken) => request(`/reviews/older?${new URLSearchParams(pageToken ? { pageToken } : {})}`),
   replyToReview: (id, comment) => request(`/reviews/${id}/reply`, { method: 'POST', body: { comment } }),
+  autoReplyToReview: (id) => request(`/reviews/${id}/auto-reply`, { method: 'POST' }),
   addReviewAsLead: (id) => request(`/reviews/${id}/lead`, { method: 'POST' }),
   saveReviewSettings: (body) => request('/reviews/settings', { method: 'PUT', body }),
   syncReviews: () => request('/reviews/sync', { method: 'POST' }),

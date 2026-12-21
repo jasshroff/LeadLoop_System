@@ -1,6 +1,7 @@
 import { OPEN_STAGES } from '../constants.js';
 import { Lead } from '../models/Lead.js';
 import { Review } from '../models/Review.js';
+import { autoReplyText } from '../utils/autoReply.js';
 import { followUpCondition, followUpStatus, todayIn } from '../utils/dates.js';
 import { leadNotFound, validationError } from '../utils/errors.js';
 import { CONTACT_REQUIRED } from '../validation/leadSchemas.js';
@@ -45,7 +46,13 @@ async function toDetail(lead, user) {
     notes: lead.notes,
     thankYou: { status: lead.thankYou.status, at: lead.thankYou.at },
     review: review
-      ? { id: String(review._id), starRating: review.starRating, comment: review.comment, hasReply: review.hasReply }
+      ? {
+          id: String(review._id),
+          starRating: review.starRating,
+          comment: review.comment,
+          hasReply: review.hasReply,
+          autoReply: review.hasReply ? null : autoReplyText(review, user.businessName),
+        }
       : null,
     expiresAt: lead.expiresAt ?? null,
     activities: lead.activities

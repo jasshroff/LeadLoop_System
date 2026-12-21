@@ -1,3 +1,4 @@
+import { DEFAULT_THANK_YOU, REVIEW_THANK_YOU } from '../constants.js';
 import { GmailConnection } from '../models/GmailConnection.js';
 import { Lead } from '../models/Lead.js';
 import { User } from '../models/User.js';
@@ -19,10 +20,15 @@ export function renderThankYou(template, user, lead) {
     leadName: lead.contactName,
     businessName: user.businessName,
     service: lead.serviceRequested,
-    reason: lead.source === 'walk-in' ? 'visiting' : 'contacting',
+    reason: lead.googleReviewId ? 'reviewing' : lead.source === 'walk-in' ? 'visiting' : 'contacting',
   };
   // One pass, so braces inside a lead's own details are never treated as placeholders.
   return template.replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
+}
+
+function thankYouWording({ thankYouEmail: { subject, message } }, lead) {
+  const isStandard = subject === DEFAULT_THANK_YOU.subject && message === DEFAULT_THANK_YOU.message;
+  return lead.googleReviewId && isStandard ? REVIEW_THANK_YOU : { subject, message };
 }
 
 export async function getEmailSettings(user, { google }) {
@@ -132,7 +138,7 @@ export async function sendThankYou(user, leadId, deps) {
   );
   if (!lead) throw new ApiError(409, 'ALREADY_SENT', 'This lead has already been sent a thank-you email.');
 
-  const { subject, message } = user.thankYouEmail;
+  const { subject, message } = thankYouWording(user, lead);
   try {
     await sendFromOwner(
       user,
@@ -155,7 +161,7 @@ export async function sendThankYou(user, leadId, deps) {
   });
 }
 
-/** For new leads: an email problem must never look like the lead was not saved. */
+/** For new leads, and reviewers whose address was just added: an email problem must never look like the lead was not saved. */
 export async function sendAutomaticThankYou(user, lead, choice, deps) {
   if (!lead.email || !(choice ?? user.thankYouEmail.enabled)) return;
   if (!(await GmailConnection.exists({ ownerId: user._id }))) return;

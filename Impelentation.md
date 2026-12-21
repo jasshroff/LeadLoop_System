@@ -94,7 +94,7 @@ All routes start with `/api` and return `{ "data": ... }`, or `{ "error": { "cod
 | Owner only | `GET`, `PUT /settings/enquiry`; `POST /settings/enquiry/link`; `GET /settings/team`; `POST`, `DELETE /settings/team/invitations`; `DELETE /settings/team/members/:id`; `POST /settings/team/members/:id/restore` |
 | Enquiry form (public) | `GET`, `POST /enquiries/:slug` |
 | Google | `GET /google/status`, `/google/start`, `/google/callback`, `/google/locations`; `POST /google/connect`; `PUT /google/location`; `DELETE /google/connection` |
-| Reviews | `GET /reviews`, `/reviews/older`; `POST /reviews/sync`, `/reviews/seen`, `/reviews/:id/reply`, `/reviews/:id/lead`; `PUT /reviews/settings` |
+| Reviews | `GET /reviews`, `/reviews/older`; `POST /reviews/sync`, `/reviews/seen`, `/reviews/:id/reply`, `/reviews/:id/auto-reply`, `/reviews/:id/lead`; `PUT /reviews/settings` |
 | Health (public) | `GET /health` |
 
 ## 5. Key rules
