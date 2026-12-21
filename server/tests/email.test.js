@@ -139,6 +139,35 @@ describe('thank-you emails', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it('thanks a Google reviewer once, when their address is first added', async () => {
+    const agent = await owner();
+    const { _id: ownerId } = await User.findOne({ email: 'asha@shop.in' });
+    const reviewer = async (googleReviewId) =>
+      (await Lead.create({ ownerId, googleReviewId, contactName: 'Meera', serviceRequested: 'Google review', source: 'google-review' })).id;
+    const edit = async (id, body) => (await agent.patch(`/api/leads/${id}`).send(body)).body.data;
+
+    const first = await reviewer('r1');
+    await edit(first, { notes: 'Regular customer' });
+    expect(sent).toHaveLength(0);
+    expect((await edit(first, { email: 'meera@customer.in' })).thankYou.status).toBe('sent');
+    expect(sent[0]).toMatch(/^Subject: Thank you for your review of Asha Repairs/m);
+    expect(sent[0]).not.toContain('received your request');
+    await edit(first, { email: 'new@customer.in' });
+    await edit(first, { email: '' });
+    await edit(first, { email: 'meera@customer.in' });
+    expect(sent).toHaveLength(1);
+
+    const skipped = await edit(await reviewer('r2'), { email: 'a@customer.in', sendThankYou: false });
+    expect(skipped.thankYou.status).toBeNull();
+    const { id: ordinary } = await add(agent, { email: '', phone: '98765 43210' });
+    await edit(ordinary, { email: 'b@customer.in' });
+    expect(sent).toHaveLength(1);
+
+    await agent.put('/api/settings/email').send({ enabled: true, subject: 'Thanks for {reason} us', message: 'Hi {leadName}' });
+    await edit(await reviewer('r3'), { email: 'c@customer.in' });
+    expect(sent[1]).toMatch(/^Subject: Thanks for reviewing us/m);
+  });
+
   it('sends once per lead, even when asked twice at the same time', async () => {
     const agent = await owner();
     const { id } = await add(agent, { sendThankYou: false });

@@ -53,6 +53,8 @@ const leadFields = {
   notes: z.string({ error: 'Notes must be text.' }).trim().max(2000, 'Use 2,000 characters or fewer.').optional(),
 };
 
+const sendThankYou = z.boolean({ error: 'Choose yes or no.' }).optional();
+
 const contactIssue = (ctx) => {
   for (const path of ['phone', 'email']) {
     ctx.addIssue({ code: 'custom', path: [path], message: CONTACT_REQUIRED });
@@ -67,7 +69,7 @@ const always = { when: () => true };
 export const createLeadSchema = z.strictObject({
   ...leadFields,
   // Leaving this out follows the account's thank-you setting.
-  sendThankYou: z.boolean({ error: 'Choose yes or no.' }).optional(),
+  sendThankYou,
 }).check(
   z.superRefine((lead, ctx) => {
     if (!lead?.phone && !lead?.email) contactIssue(ctx);
@@ -98,10 +100,10 @@ export const enquirySchema = z
   );
 
 export const updateLeadSchema = z
-  .strictObject(leadFields)
+  .strictObject({ ...leadFields, sendThankYou })
   .partial()
   .superRefine((patch, ctx) => {
-    if (Object.keys(patch).length === 0) {
+    if (Object.keys(patch).every((key) => key === 'sendThankYou')) {
       ctx.addIssue({ code: 'custom', path: [], message: 'Nothing to update.' });
     }
   });

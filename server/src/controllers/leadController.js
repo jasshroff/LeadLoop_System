@@ -23,7 +23,14 @@ export async function read(req, res) {
 }
 
 export async function update(req, res) {
-  res.json({ data: await leadService.updateLead(req.user, req.params.id, req.validated) });
+  const { sendThankYou, ...fields } = req.validated;
+  const { id } = req.params;
+  // Google never shares reviewers' addresses, so their thank-you waits until one is added.
+  const before = fields.email ? await leadService.getLead(req.user, id) : null;
+  const lead = await leadService.updateLead(req.user, id, fields);
+  if (!before?.fromGoogleReview || before.email) return res.json({ data: lead });
+  await sendAutomaticThankYou(req.user, lead, sendThankYou, req.app.locals.googleDeps);
+  res.json({ data: await leadService.getLead(req.user, id) });
 }
 
 export async function changeStage(req, res) {

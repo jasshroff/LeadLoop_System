@@ -143,6 +143,7 @@ input[readonly] { background: var(--ground); }
 .person .row-main > * { display: block; }
 .pager { display: flex; justify-content: center; align-items: center; gap: 16px; }
 .reply-form { flex: 1 1 100%; margin: 0; }
+.auto-reply { flex: 1 1 100%; order: 1; }
 
 /* Google reviews */
 #reviews { scroll-margin-top: 16px; }

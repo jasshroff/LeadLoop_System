@@ -5,6 +5,7 @@ import { User } from '../models/User.js';
 import { todayIn } from '../utils/dates.js';
 import { ApiError } from '../utils/errors.js';
 import { withAccessToken } from './googleAccess.js';
+import { autoReplyText } from '../utils/autoReply.js';
 import { GoogleError, googleProblem } from './googleApi.js';
 
 const MINUTE_MS = 60 * 1000;
@@ -142,7 +143,8 @@ export function toPublicConnection(connection) {
 }
 
 export async function getFeed(ownerId) {
-  const [connection, newCount, reviews] = await Promise.all([
+  const [owner, connection, newCount, reviews] = await Promise.all([
+    User.findById(ownerId).select('businessName'),
     GoogleConnection.findOne({ ownerId }),
     Review.countDocuments({ ownerId, seenAt: null }),
     Review.aggregate([
@@ -167,6 +169,7 @@ export async function getFeed(ownerId) {
       starRating: review.starRating,
       comment: review.comment,
       hasReply: review.hasReply,
+      autoReply: review.hasReply ? null : autoReplyText(review, owner.businessName),
       isNew: review.isNew,
       reviewedAt: review.reviewedAt,
     })),
@@ -209,6 +212,14 @@ export async function replyToReview(ownerId, id, comment, deps) {
       $unset: { expiresAt: 1 },
     },
   );
+}
+
+/** One click, for one review. Never replaces a reply that is already there. */
+export async function autoReplyToReview(owner, id, deps) {
+  const review = await Review.findOne({ _id: id, ownerId: owner._id });
+  if (!review) throw reviewNotFound();
+  if (review.hasReply) throw new ApiError(409, 'ALREADY_REPLIED', 'This review already has a reply.');
+  await replyToReview(owner._id, id, autoReplyText(review, owner.businessName), deps);
 }
 
 /** For a review that did not become a lead by itself, such as an older one. */

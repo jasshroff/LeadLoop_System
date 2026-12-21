@@ -1,16 +1,44 @@
 import { useState } from 'react';
 import { api } from '../services/api.js';
+import { useSubmit } from '../utils/useSubmit.js';
 import { useForm } from '../utils/useForm.js';
 import { Field } from './Field.jsx';
 import { FormError } from './States.jsx';
 
 export function ReviewReply({ review, name, onReplied }) {
   const [isOpen, setIsOpen] = useState(false);
+  const auto = useSubmit(async () => onReplied(await api.autoReplyToReview(review.id)));
   if (!isOpen) {
     return (
-      <button type="button" className="button" aria-label={`Reply to ${name} on Google`} onClick={() => setIsOpen(true)}>
-        {review.hasReply ? 'Replace reply' : 'Reply on Google'}
-      </button>
+      <>
+        {review.autoReply && (
+          <button
+            type="button"
+            className="button"
+            disabled={auto.pending}
+            aria-label={`Auto reply to ${name} on Google`}
+            aria-describedby={`auto-reply-${review.id}`}
+            onClick={() => auto.submit()}
+          >
+            {auto.pending ? 'Publishing…' : 'Auto reply'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="button"
+          disabled={auto.pending}
+          aria-label={`Reply to ${name} on Google`}
+          onClick={() => setIsOpen(true)}
+        >
+          {review.hasReply ? 'Replace reply' : 'Reply on Google'}
+        </button>
+        {review.autoReply && (
+          <p className="hint auto-reply" id={`auto-reply-${review.id}`}>
+            Auto reply publishes this on Google Maps: “{review.autoReply}”
+          </p>
+        )}
+        <FormError error={auto.error} />
+      </>
     );
   }
   return (

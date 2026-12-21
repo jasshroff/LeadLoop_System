@@ -23,11 +23,11 @@ The screenshots show the running app with fictional data. Google reviews come fr
 ### Leads that arrive by themselves
 
 - **Enquiry form:** a public link to share on Google Maps, WhatsApp or a website. Each enquiry becomes a lead due that day.
-- **Google reviews:** each new Google Maps review becomes a lead, pops up in the app, and can be answered publicly from LeadLoop.
+- **Google reviews:** each new Google Maps review becomes a lead, pops up in the app, and can be answered publicly from LeadLoop, in your own words or with one click on **Auto reply**.
 
 ### Staying in touch
 
-- **Thank-you emails:** new leads with an email address are thanked automatically, from the owner's own Gmail, in wording the owner chooses.
+- **Thank-you emails:** new leads with an email address are thanked automatically, from the owner's own Gmail, in wording the owner chooses. Google does not share reviewers' addresses, so a reviewer is thanked once the owner adds one to their lead.
 - **Written emails:** email a lead from the lead page, also through the owner's Gmail.
 - **WhatsApp and Google Calendar:** open a chat, or add the follow-up to a calendar, with the details filled in.
 - **Daily reminder:** one email after 8 am when follow-ups are due.

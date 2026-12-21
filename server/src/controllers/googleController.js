@@ -14,6 +14,7 @@ import {
 } from '../services/googleService.js';
 import {
   addReviewAsLead,
+  autoReplyToReview,
   getFeed,
   markSeen,
   olderReviews,
@@ -173,6 +174,11 @@ export function googleController(config, deps) {
 
     async reply(req, res) {
       await replyToReview(req.user._id, req.params.id, req.validated.comment, deps);
+      res.json({ data: await getFeed(req.user._id) });
+    },
+
+    async autoReply(req, res) {
+      await autoReplyToReview(req.user, req.params.id, deps);
       res.json({ data: await getFeed(req.user._id) });
     },
 
