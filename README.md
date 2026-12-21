@@ -163,6 +163,8 @@ Also on 21 December 2026, these were checked at `https://leadloop-system.onrende
 - `/api/leads` and `/api/auth/me` returned 401 without a session.
 - `http://` addresses redirect to `https://`, and the security headers are present.
 
+On 22 December 2026, the site was checked again after pull request #6 was merged. It served the same build as `main` at `d41caa2`, with **Auto reply**, the reviewer thank-you and the message for a switched-off Google API. The new build was not live two minutes after merging, but was within 30 minutes, so after merging, check **Events** in Render before testing.
+
 ## How it works
 
 ```text
@@ -212,11 +214,11 @@ Smaller gaps remain in two of the fixes. For finding 2, joining a team counts on
 
 ## Verification
 
-Checked between 18 and 21 December 2026 on macOS with Node 22.23 and Chrome. Most checks were run while each feature was built. `npm test`, the build and `npm audit` were run again on `main` on 21 December, after the security fixes.
+Checked between 18 and 22 December 2026 on macOS with Node 22.23 and Chrome. Most checks were run while each feature was built. `npm test`, the build and `npm audit` were run again on 21 December, after the security fixes. The tests and the build were run again on 22 December, for the review changes in pull request #6.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 154 server and 16 client tests passed |
+| `npm test` | 157 server and 16 client tests passed |
 | `npm run build` | Passed |
 | `npm audit` | 0 vulnerabilities |
 | Register, sign in, refresh, sign out, wrong password, duplicate email | Passed in the browser and in tests |
@@ -226,10 +228,11 @@ Checked between 18 and 21 December 2026 on macOS with Node 22.23 and Chrome. Mos
 | Enquiry form, Google review leads, Gmail thank-yous, reminders, team, password reset, account deletion | Passed in tests and the browser, against a simulated Google and mail server |
 | Database stopped and restarted | The API answered 503, then recovered without a restart |
 | MongoDB Cloud connection | Passed: registered, added a lead and refreshed |
-| Live site on Render | Health check, page loading, 401 without a session and HTTPS redirect passed (see [Checked on the live site](#checked-on-the-live-site)) |
+| Reviewer thank-you when an email is added; **Auto reply** suited to the rating, never replacing a known reply | Passed in tests, against a simulated Google and Gmail |
+| Live site on Render | Health check, page loading, 401 without a session, HTTPS redirect and the latest build passed (see [Checked on the live site](#checked-on-the-live-site)) |
 | Phone width (360 to 390 px) | No sideways scrolling on the main pages |
 
-**Not checked:** live Gmail delivery, the live Google Business Profile APIs, signed-in use of the live site, sign-in limits from two networks, browsers other than Chrome, and screen readers.
+**Not checked:** live Gmail delivery, the live Google Business Profile APIs (including a real **Auto reply**), signed-in use of the live site, sign-in limits from two networks, browsers other than Chrome, and screen readers.
 
 Code0's notes say the screens for its finding 1 fix had not been checked in a browser. The only screen change since is account deletion, which was checked.
 
@@ -312,14 +315,15 @@ Most of the application was written with an AI coding assistant, Claude Code. Co
 
 - **The live site sleeps.** On Render's free plan it stops after 15 minutes without visitors and takes about a minute to wake, so a customer opening the enquiry form may have to wait.
 - **Password-reset emails need a paid host plan, or another host.** Render's free plan blocks outgoing mail on ports 465 and 587. Gmail thank-you emails are unaffected, because they use Google's web API.
-- **Google reviews need Google's approval.** Until then, Google refuses every request (error 429), and no review leads arrive.
+- **Google reviews need Google's approval.** Until then, Google refuses every request (error 429), and no review leads arrive. Approval does not switch the APIs on: if the **Google reviews** page says an API is switched off, enable it in Google Cloud (see [Optional: Google](#optional-google)).
 - **Gmail needs verification for public use.** Gmail sending works for test users now. Before a public launch, Google must verify the app, and in testing mode access may end after about 7 days.
-- **No reviewer contact details.** Google never shares a reviewer's email or phone number. Owners reach reviewers through a public reply.
+- **No reviewer contact details.** Google never shares a reviewer's email or phone number. Owners reach reviewers through a public reply, written or with **Auto reply**. A reviewer is emailed a thank-you only once the owner adds their address to the lead.
 - **Review leads expire.** Google's policy limits storing review content to 30 days, so untouched review leads are removed after that.
 - **Manual for other channels.** Phone calls, walk-ins and social-media messages are entered by hand. WhatsApp and Google Calendar open with details filled in, but LeadLoop does not post there itself.
 - **No CAPTCHA on the enquiry form.** It has limits and a hidden trap for bots.
 - **Background work needs a running server.** Review checks and reminders stop while the server is asleep, as happens on the live site's free plan.
 - **Account limits:** one currency at a time, the email address can't be changed, and a person belongs to one team.
+- **Auto reply uses fixed wording.** The text depends only on the rating, and can be replaced afterwards with **Replace reply**. A reply made directly on Google in the last few minutes may not be known yet, so LeadLoop could replace it.
 - **Estimates only.** Values show pipeline size; they are not invoices or revenue.
 - **Two small review findings are open,** with a few gaps in the earlier fixes. See [Security review status](#security-review-status).
 - **During a password-guessing attack,** an owner on a new device must wait 15 minutes, reset the password or sign in with Google.
