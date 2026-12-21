@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { googleController } from '../controllers/googleController.js';
 import { requireAuth, requireOwner } from '../middleware/auth.js';
+import { authLimiter } from '../middleware/authLimiter.js';
 import { validateBody, validateId, validateQuery } from '../middleware/validate.js';
 import { chooseLocationSchema, olderSchema, replySchema, reviewSettingsSchema, seenSchema } from '../validation/googleSchemas.js';
+import { confirmSchema } from '../validation/settingsSchemas.js';
 
 export function googleRoutes(config, deps) {
   const controller = googleController(config, deps);
@@ -13,6 +15,7 @@ export function googleRoutes(config, deps) {
   google.delete('/connection', owner, controller.disconnect);
   google.use(controller.requireGoogle);
   google.get('/start', controller.start);
+  google.post('/connect', owner, authLimiter(config, 'password'), validateBody(confirmSchema), controller.connect);
   google.get('/callback', controller.callback);
   google.get('/locations', owner, controller.locations);
   google.put('/location', owner, validateBody(chooseLocationSchema), controller.choose);

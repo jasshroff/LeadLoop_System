@@ -11,7 +11,7 @@ Small service businesses get inquiries by phone, walk-in, social media and refer
 ## Features
 
 - **Accounts:** register, sign in and sign out, with a session that survives a refresh. Owners can also register with the Google account that manages their business on Google Maps. Each account has one currency (Indian rupees by default) and one timezone.
-- **Settings:** change your name, business name, currency, timezone and password. Owners who registered with Google can add a password.
+- **Settings:** change your name, business name, currency, timezone and password, or delete the account. Owners who registered with Google can add a password.
 - **Teams:** invite people to work on your leads. Business settings and connections stay with the owner.
 - **Lead capture:** contact, service, source, estimated value, follow-up date and notes. A phone number or an email is enough.
 - **Pipeline:** `new`, `contacted`, `quoted`, `won` and `lost`, with combined search, filters and sorting.
@@ -128,6 +128,8 @@ The link uses the address LeadLoop is opened at, so deploy the app before sharin
 
 Forgotten-password and email-confirmation links need a mail account for LeadLoop itself, because someone who is locked out cannot use their own Gmail connection. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM` in `.env`, and set `APP_URL`. For Gmail, the host is `smtp.gmail.com`, the port is `587`, and the password is an [app password](https://myaccount.google.com/apppasswords). Without this, the app still works and says that it cannot send those links.
 
+Resetting a forgotten password closes every way into the account: all devices are signed out, team members are paused until the owner allows them again in **Settings**, pending invitations are cancelled, and a linked Google sign-in is removed. Changing the password in **Settings** only signs out the owner's other devices, so use **Forgotten your password?** if someone else may have had access.
+
 ## Architecture
 
 ```text
@@ -164,18 +166,21 @@ All routes start with `/api`. Everything except register, login, logout, health,
 | `PATCH` | `/leads/:id/stage` | Change stage |
 | `POST` | `/leads/:id/thank-you` | Send the thank-you email, if it has not been sent |
 | `GET` | `/settings/account` | Whether the account has a password |
+| `DELETE` | `/settings/account` | Delete the account; needs the password and `confirm: "DELETE"` |
 | `PUT` | `/settings/profile`, `/settings/password` | Update details; change or set the password |
 | `POST` | `/leads/:id/emails` | Email the lead from the owner's Gmail |
 | `GET`, `POST` | `/enquiries/:slug` | Public: read or submit an enquiry form |
 | `GET`, `PUT` | `/settings/enquiry` | Enquiry form link and on/off |
 | `POST` | `/settings/enquiry/link` | Replace the link |
 | `GET` | `/settings/team` | Members and invitations |
-| `POST`, `DELETE` | `/settings/team/invitations` | Invite someone, or cancel with `/:id` |
+| `POST`, `DELETE` | `/settings/team/invitations` | Invite someone, which needs the current password, or cancel with `/:id` |
 | `DELETE` | `/settings/team/members/:id` | Remove a member |
+| `POST` | `/settings/team/members/:id/restore` | Allow a paused member to sign in again |
 | `GET`, `PUT` | `/settings/email` | Thank-you email wording, on/off and Gmail status |
 | `DELETE` | `/settings/email/connection` | Disconnect Gmail |
 | `POST` | `/leads/:id/activities` | Log an interaction; optional `nextFollowUpOn` reschedules |
-| `GET` | `/google/start`, `/google/callback` | Google sign-in, registration and connection |
+| `GET` | `/google/start`, `/google/callback` | Google sign-in, registration and Gmail connection |
+| `POST` | `/google/connect` | Connect Google reviews and sign-in; needs the current password |
 | `GET` | `/google/status`, `/google/locations` | Whether Google is set up; the owner's businesses |
 | `PUT` | `/google/location` | Choose the business to follow |
 | `DELETE` | `/google/connection` | Disconnect Google and delete its data |
@@ -204,7 +209,7 @@ Checked on 18 to 20 December 2026, on macOS with Node 22.23 and Chrome.
 
 | Check | Result |
 |---|---|
-| `npm test` | 111 server and 16 client tests passed |
+| `npm test` | 128 server and 16 client tests passed |
 | Register, refresh, sign out, bad credentials | Passed in the browser and in tests |
 | Duplicate email, including simultaneous sign-ups | Passed in tests |
 | Phone-only and email-only leads; invalid input rejected with field errors | Passed in tests |
@@ -223,6 +228,7 @@ Checked on 18 to 20 December 2026, on macOS with Node 22.23 and Chrome.
 | Password reset and email confirmation links | Passed in the browser and in tests, with a simulated mail account |
 | Team: invite, join, owner-only settings, removal | Passed in the browser and in tests |
 | Enquiry form: public submission to lead, spam checks, limits, new link | Passed in the browser and in tests |
+| Account deletion: owner removes business, team and Google access; member leaves; other accounts untouched | Passed in the browser and in tests |
 | Daily reminder, timing and once a day | Passed in tests |
 | Currency conversion, with and without a transaction | Passed in the browser and in tests |
 | Paged lists; rate limits shared between servers; copied session ended by sign-out | Passed in tests |

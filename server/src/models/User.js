@@ -24,6 +24,9 @@ const userSchema = new mongoose.Schema(
     emailVerified: { type: Boolean, default: false },
     // Set for team members: the owner whose leads they work on.
     memberOf: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    // Set on team members when their owner resets a forgotten password. They cannot sign in
+    // until the owner allows it, because an intruder may have added them.
+    pausedAt: { type: Date, default: null },
     // Daily follow-up reminder by email, and the last day it was handled.
     reminders: { type: Boolean, default: true },
     remindedOn: { type: String, default: null },

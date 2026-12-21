@@ -90,7 +90,14 @@ export function ResetPasswordPage() {
       }),
     validateNewPassword,
   );
-  if (done) return <Done title="Password changed">Sign in with your new password. Every device has been signed out.</Done>;
+  if (done) {
+    return (
+      <Done title="Password changed">
+        Sign in with your new password. Every device has been signed out. If you have a team, they are paused until you
+        allow each person again in Settings. If you signed in with Google, connect it again on the Google reviews page.
+      </Done>
+    );
+  }
   return (
     <AuthLayout title="Choose a new password">
       <form className="form" noValidate onSubmit={onSubmit}>

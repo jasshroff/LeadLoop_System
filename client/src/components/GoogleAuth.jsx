@@ -1,6 +1,9 @@
 import { useSearchParams } from 'react-router';
 import { api, googleStartUrl } from '../services/api.js';
+import { useForm } from '../utils/useForm.js';
 import { useLoad } from '../utils/useLoad.js';
+import { Field } from './Field.jsx';
+import { FormError } from './States.jsx';
 
 // Codes added to the address by server/src/controllers/googleController.js.
 const MESSAGES = {
@@ -27,7 +30,7 @@ export function GoogleNotice() {
 }
 
 /** Explains itself when Google cannot work, instead of sending people to a Google error. */
-export function GoogleButton({ mode, children }) {
+function WhenGoogleWorks({ children }) {
   const { data: status, error } = useLoad(api.googleStatus);
   if (error) return <p className="hint">Could not check whether Google is available.</p>;
   if (!status) return null;
@@ -41,9 +44,50 @@ export function GoogleButton({ mode, children }) {
       </p>
     );
   }
-  return (
+  return children;
+}
+
+export const GoogleButton = ({ mode, children }) => (
+  <WhenGoogleWorks>
     <a className="button" href={googleStartUrl(mode)}>
       {children}
     </a>
+  </WhenGoogleWorks>
+);
+
+/** Asks for the password first, because connecting also lets that Google account sign in. */
+export function ConnectGoogleForm({ children }) {
+  const { data: account } = useLoad(api.account);
+  // Shown unless we know there is no password, so a failed check still leaves a usable form.
+  const needsPassword = account?.hasPassword !== false;
+  const { field, onSubmit, pending, error } = useForm(
+    { currentPassword: '' },
+    async ({ currentPassword }) => {
+      const { url } = await api.connectGoogle(needsPassword ? { currentPassword } : {});
+      window.location.assign(url);
+    },
+    ({ currentPassword }) =>
+      needsPassword && !currentPassword ? { currentPassword: 'Enter your current password.' } : {},
+  );
+  return (
+    <WhenGoogleWorks>
+      <form className="form" noValidate onSubmit={onSubmit} aria-label="Connect Google">
+        <FormError error={error} />
+        {needsPassword && (
+          <Field
+            label="Current password"
+            type="password"
+            autoComplete="current-password"
+            hint="Confirms it’s you, because this Google account will also be able to sign in."
+            {...field('currentPassword')}
+          />
+        )}
+        <div className="actions">
+          <button className="button" disabled={pending}>
+            {pending ? 'Opening Google…' : children}
+          </button>
+        </div>
+      </form>
+    </WhenGoogleWorks>
   );
 }

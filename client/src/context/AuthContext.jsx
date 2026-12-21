@@ -32,6 +32,9 @@ export function AuthProvider({ children }) {
       restore,
       updateUser: setUser,
       signedOutElsewhere: () => setUser(null),
+      // Like signing out, so the sign-in page neither returns here nor keeps this account.
+      accountDeleted: () =>
+        setState({ status: 'ready', user: null, error: null, signedOut: true, notice: 'Your account has been deleted.' }),
       join: async (body) => setUser(await api.join(body)),
       restoreUser: async () => setUser(await api.me()),
       signIn: async (body) => setUser(await api.login(body)),

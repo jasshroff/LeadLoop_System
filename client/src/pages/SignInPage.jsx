@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useSubmit } from '../utils/useSubmit.js';
 
 export function SignInPage() {
-  const { signIn } = useAuth();
+  const { signIn, notice } = useAuth();
   const location = useLocation();
   const [values, setValues] = useState({ email: '', password: '' });
   const { submit, pending, error } = useSubmit(() => signIn(values));
@@ -22,6 +22,11 @@ export function SignInPage() {
 
   return (
     <AuthLayout title="Sign in">
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       <GoogleNotice />
       <form
         className="form"

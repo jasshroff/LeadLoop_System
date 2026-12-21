@@ -65,12 +65,23 @@ export async function sendPasswordReset(email, { mailer, appUrl }) {
   });
 }
 
+/**
+ * Closes every way into the account, not just the old password: someone else may have linked
+ * their own Google sign-in or added a team member while they had access.
+ */
 export async function resetPassword(token, newPassword) {
   const passwordHash = await hashPassword(newPassword);
   const { userId } = await useToken('reset', token);
-  // Opening the link also proves that the address belongs to them.
-  await User.updateOne({ _id: userId }, { $set: { passwordHash, emailVerified: true } });
+  await User.updateOne(
+    { _id: userId },
+    // Opening the link also proves that the address belongs to them.
+    { $set: { passwordHash, emailVerified: true }, $unset: { googleSub: 1 } },
+  );
   await endAllSessions(userId);
+  await AccountToken.deleteMany({ purpose: 'invite', userId });
+  // A team member has no members of their own, so their reset pauses nobody.
+  await User.updateMany({ memberOf: userId }, { $set: { pausedAt: new Date() } });
+  await endAllSessions({ $in: await User.distinct('_id', { memberOf: userId }) });
 }
 
 export async function verifyEmail(token) {

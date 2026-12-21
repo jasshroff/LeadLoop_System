@@ -5,6 +5,9 @@ import { loadConfig } from '../src/config/env.js';
 import { GoogleConnection } from '../src/models/GoogleConnection.js';
 import { Review } from '../src/models/Review.js';
 import { Lead } from '../src/models/Lead.js';
+import { Session } from '../src/models/Session.js';
+import { User } from '../src/models/User.js';
+import { createToken, resetPassword } from '../src/services/accountLinks.js';
 import { runJobs } from '../src/services/jobs.js';
 import { BUSINESS_SCOPE, GOOGLE_ENDPOINTS } from '../src/services/googleApi.js';
 import { account, app as plainApp, signedIn, testConfig, useDatabase } from './helpers.js';
@@ -78,9 +81,12 @@ afterEach(() => {
 });
 
 /** Follows the redirect to Google and back, as a browser would. */
-async function viaGoogle(agent, mode, query = { code: 'code' }) {
-  const start = await agent.get(`/api/google/start?mode=${mode}&timeZone=Asia/Kolkata`);
-  const url = new URL(start.headers.location);
+async function viaGoogle(agent, mode, query = { code: 'code' }, currentPassword = 'correct-horse') {
+  const start =
+    mode === 'connect'
+      ? await agent.post('/api/google/connect').send({ currentPassword })
+      : await agent.get(`/api/google/start?mode=${mode}&timeZone=Asia/Kolkata`);
+  const url = new URL(start.headers.location ?? start.body.data.url);
   const back = await agent.get('/api/google/callback').query({ state: url.searchParams.get('state'), ...query });
   return { url, location: back.headers.location };
 }
@@ -167,6 +173,41 @@ describe('registering with Google', () => {
     expect((await agent.get('/api/auth/me')).body.data.businessName).toBe('Asha Repairs');
     expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/`);
   });
+});
+
+it('asks for the password before connecting Google', async () => {
+  const agent = request.agent(app);
+  await agent.post('/api/auth/register').send(account());
+  const connect = (body) => agent.post('/api/google/connect').send(body);
+  for (const body of [{}, { currentPassword: 'wrong-one' }]) {
+    const res = await connect(body);
+    expect([res.status, Object.keys(res.body.error.fields)]).toEqual([400, ['currentPassword']]);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  }
+  // The address that needs no password must not start a connection.
+  const start = await agent.get('/api/google/start?mode=connect');
+  expect([start.headers.location, start.headers['set-cookie']]).toEqual([`${APP_URL}/google`, undefined]);
+  expect((await request(app).post('/api/google/connect').send({})).status).toBe(401);
+
+  const googleOnly = await registered();
+  expect((await googleOnly.post('/api/google/connect').send({})).status).toBe(200);
+  await Session.updateMany({}, { $set: { createdAt: new Date(Date.now() - 11 * 60_000) } });
+  expect((await googleOnly.post('/api/google/connect').send({})).body.error.code).toBe('RECENT_SIGN_IN_REQUIRED');
+});
+
+it('unlinks a Google sign-in when a forgotten password is reset, until it is connected again', async () => {
+  const agent = request.agent(app);
+  await agent.post('/api/auth/register').send(account());
+  await viaGoogle(agent, 'connect');
+  expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/`);
+
+  const { _id } = await User.findOne({ email: 'asha@example.com' });
+  await resetPassword(await createToken('reset', _id), 'battery-staple');
+  expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/register?google=no_account`);
+
+  await agent.post('/api/auth/login').send({ email: 'asha@example.com', password: 'battery-staple' });
+  await viaGoogle(agent, 'connect', undefined, 'battery-staple');
+  expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/`);
 });
 
 describe('review feed', () => {
@@ -347,6 +388,17 @@ describe('review feed', () => {
     await ago(61);
     await runJobs(app.locals.googleDeps, APP_URL);
     expect(count()).toBe(before + 1);
+  });
+
+  it('revokes Google access when the owner deletes their account', async () => {
+    google.reviews = [review('a')];
+    const agent = await connected();
+    const res = await agent.delete('/api/settings/account').send({ confirm: 'DELETE' });
+    expect(res.status).toBe(204);
+    expect(google.calls.at(-1)).toMatchObject({ path: 'oauth2.googleapis.com/revoke', form: { token: 'refresh-secret' } });
+    expect([await GoogleConnection.countDocuments(), await Review.countDocuments(), await Lead.countDocuments()]).toEqual([0, 0, 0]);
+    // The Google account no longer signs in to anything.
+    expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/register?google=no_account`);
   });
 
   it('expires stored reviews after 30 days', async () => {

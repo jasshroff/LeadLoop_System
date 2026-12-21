@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User.js';
-import { unauthorized } from '../utils/errors.js';
+import { ApiError, unauthorized } from '../utils/errors.js';
 
 const HASH_ROUNDS = 12;
 // Compared against when the email is unknown, so both failures take similar time.
@@ -19,6 +19,10 @@ export async function verifyCredentials({ email, password }) {
   const matches = await bcrypt.compare(password, user?.passwordHash ?? (await placeholderHash));
   // Google-only accounts have no password, and must not match the placeholder's.
   if (!user?.passwordHash || !matches) throw unauthorized('That email and password do not match.');
+  // Checked last, so only someone who knows the password learns this.
+  if (user.pausedAt) {
+    throw new ApiError(403, 'MEMBER_PAUSED', 'Your access is paused. Ask the account owner to allow it again in Settings.');
+  }
   return user;
 }
 
