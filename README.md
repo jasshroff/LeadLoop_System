@@ -128,6 +128,8 @@ The link uses the address LeadLoop is opened at, so deploy the app before sharin
 
 Forgotten-password and email-confirmation links need a mail account for LeadLoop itself, because someone who is locked out cannot use their own Gmail connection. Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM` in `.env`, and set `APP_URL`. For Gmail, the host is `smtp.gmail.com`, the port is `587`, and the password is an [app password](https://myaccount.google.com/apppasswords). Without this, the app still works and says that it cannot send those links.
 
+Resetting a forgotten password closes every way into the account: all devices are signed out, team members are paused until the owner allows them again in **Settings**, pending invitations are cancelled, and a linked Google sign-in is removed. Changing the password in **Settings** only signs out the owner's other devices, so use **Forgotten your password?** if someone else may have had access.
+
 ## Architecture
 
 ```text
@@ -170,12 +172,14 @@ All routes start with `/api`. Everything except register, login, logout, health,
 | `GET`, `PUT` | `/settings/enquiry` | Enquiry form link and on/off |
 | `POST` | `/settings/enquiry/link` | Replace the link |
 | `GET` | `/settings/team` | Members and invitations |
-| `POST`, `DELETE` | `/settings/team/invitations` | Invite someone, or cancel with `/:id` |
+| `POST`, `DELETE` | `/settings/team/invitations` | Invite someone, which needs the current password, or cancel with `/:id` |
 | `DELETE` | `/settings/team/members/:id` | Remove a member |
+| `POST` | `/settings/team/members/:id/restore` | Allow a paused member to sign in again |
 | `GET`, `PUT` | `/settings/email` | Thank-you email wording, on/off and Gmail status |
 | `DELETE` | `/settings/email/connection` | Disconnect Gmail |
 | `POST` | `/leads/:id/activities` | Log an interaction; optional `nextFollowUpOn` reschedules |
-| `GET` | `/google/start`, `/google/callback` | Google sign-in, registration and connection |
+| `GET` | `/google/start`, `/google/callback` | Google sign-in, registration and Gmail connection |
+| `POST` | `/google/connect` | Connect Google reviews and sign-in; needs the current password |
 | `GET` | `/google/status`, `/google/locations` | Whether Google is set up; the owner's businesses |
 | `PUT` | `/google/location` | Choose the business to follow |
 | `DELETE` | `/google/connection` | Disconnect Google and delete its data |

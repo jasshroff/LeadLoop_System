@@ -1,9 +1,12 @@
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountToken } from '../src/models/AccountToken.js';
+import { RateLimit } from '../src/models/RateLimit.js';
+import { Session } from '../src/models/Session.js';
 import { User } from '../src/models/User.js';
+import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
-import { account, addLead, app, signedIn, useDatabase } from './helpers.js';
+import { account, addLead, app, signedIn, testConfig, useDatabase } from './helpers.js';
 
 useDatabase();
 

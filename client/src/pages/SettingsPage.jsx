@@ -22,7 +22,8 @@ export function SettingsPage() {
       <div className="detail detail-even">
         <div className="stack">
           {user.isOwner ? <BusinessForm /> : <NameForm />}
-          {user.isOwner && <Team />}
+          {/* Asks for the password unless we know there is none. */}
+          {user.isOwner && <Team needsPassword={account?.hasPassword !== false} />}
         </div>
         <div className="stack">
           {user.isOwner && <EnquiryFormPanel />}
@@ -173,16 +174,23 @@ function PasswordForm({ hasPassword, onChanged }) {
   );
 }
 
-function Team() {
+const blankInvite = { email: '', currentPassword: '' };
+
+function Team({ needsPassword }) {
   const { user } = useAuth();
   const { data: team, error, reload, setData } = useLoad(api.team);
   const [invited, setInvited] = useState(null);
-  const invite = useForm({ email: '' }, async ({ email }) => {
-    const { token, emailed, team: next } = await api.inviteMember(email);
-    setInvited({ email, emailed, link: `${window.location.origin}/join#${token}` });
-    setData(next);
-    invite.setValues({ email: '' });
-  });
+  const invite = useForm(
+    blankInvite,
+    async ({ email, currentPassword }) => {
+      const { token, emailed, team: next } = await api.inviteMember({ email, ...(needsPassword && { currentPassword }) });
+      setInvited({ email, emailed, link: `${window.location.origin}/join#${token}` });
+      setData(next);
+      invite.setValues(blankInvite);
+    },
+    ({ currentPassword }) =>
+      needsPassword && !currentPassword ? { currentPassword: 'Enter your current password.' } : {},
+  );
   const change = useSubmit(async (action) => {
     setData(await action());
     setInvited(null);
@@ -195,6 +203,12 @@ function Team() {
       {error && <ErrorState error={error} onRetry={reload} />}
       {!team && !error && <Loading />}
       <FormError error={change.error} />
+      {team?.members.some((member) => member.paused) && (
+        <p className="notice">
+          Your password was reset, so your team was signed out and paused. Allow access only for people you recognise, and
+          remove anyone else.
+        </p>
+      )}
       {team && (
         <ul className="rows">
           {team.members.map((member) => (
@@ -202,8 +216,22 @@ function Team() {
               <span className="row-main">
                 <strong>{member.name}</strong>
                 <span>{member.email}</span>
+                {member.paused && <span>Paused: can’t sign in</span>}
               </span>
-              <RemoveMember member={member} disabled={change.pending} onRemove={() => change.submit(() => api.removeMember(member.id))} />
+              <span className="actions">
+                {member.paused && (
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={change.pending}
+                    aria-label={`Allow access for ${member.name}`}
+                    onClick={() => change.submit(() => api.restoreMember(member.id))}
+                  >
+                    Allow access
+                  </button>
+                )}
+                <RemoveMember member={member} disabled={change.pending} onRemove={() => change.submit(() => api.removeMember(member.id))} />
+              </span>
             </li>
           ))}
           {team.invites.map((item) => (
@@ -228,6 +256,15 @@ function Team() {
       <form className="form" noValidate onSubmit={invite.onSubmit} aria-label="Invite someone">
         <FormError error={invite.error} />
         <Field label="Invite by email" type="email" autoComplete="off" {...invite.field('email')} />
+        {needsPassword && (
+          <Field
+            label="Your current password"
+            type="password"
+            autoComplete="current-password"
+            hint="Confirms it’s you, because they will see all your leads."
+            {...invite.field('currentPassword')}
+          />
+        )}
         <div className="actions">
           <button className="button primary" disabled={invite.pending}>
             {invite.pending ? 'Inviting…' : 'Invite'}

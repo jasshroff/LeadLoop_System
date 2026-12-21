@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { GoogleButton, GoogleNotice } from '../components/GoogleAuth.jsx';
+import { ConnectGoogleForm, GoogleNotice } from '../components/GoogleAuth.jsx';
 import { PageHeader } from '../components/Layout.jsx';
 import { PROBLEMS } from '../components/ReviewsPanel.jsx';
 import { EmptyState, ErrorState, FormError, Loading } from '../components/States.jsx';
@@ -38,9 +38,7 @@ const Connect = () => (
       businesses are yours, and you choose one.
     </p>
     <p className="hint">LeadLoop reads your reviews and publishes only the replies you write. It never changes your profile.</p>
-    <div className="actions">
-      <GoogleButton mode="connect">Connect Google</GoogleButton>
-    </div>
+    <ConnectGoogleForm>Connect Google</ConnectGoogleForm>
   </section>
 );
 
@@ -161,8 +159,8 @@ function Connected({ connection, onChange }) {
           <FormError error={autoLead.error} />
         </>
       )}
+      {connection.problem === 'reconnect' && <ConnectGoogleForm>Connect Google again</ConnectGoogleForm>}
       <div className="actions">
-        {connection.problem === 'reconnect' && <GoogleButton mode="connect">Connect Google again</GoogleButton>}
         {connection.hasLocation && connection.problem !== 'reconnect' && (
           <>
             <button type="button" className="button" disabled={check.pending} onClick={() => check.submit()}>

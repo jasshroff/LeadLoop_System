@@ -54,8 +54,11 @@ afterEach(() => {
 });
 
 async function viaGoogle(agent, mode) {
-  const start = await agent.get(`/api/google/start?mode=${mode}`);
-  const url = new URL(start.headers.location);
+  const start =
+    mode === 'connect'
+      ? await agent.post('/api/google/connect').send({ currentPassword: 'correct-horse' })
+      : await agent.get(`/api/google/start?mode=${mode}`);
+  const url = new URL(start.headers.location ?? start.body.data.url);
   const back = await agent.get('/api/google/callback').query({ state: url.searchParams.get('state'), code: 'code' });
   return { url, location: back.headers.location };
 }

@@ -93,7 +93,8 @@ export const api = {
   replaceEnquiryLink: () => request('/settings/enquiry/link', { method: 'POST' }),
 
   team: (signal) => request('/settings/team', { signal }),
-  inviteMember: (email) => request('/settings/team/invitations', { method: 'POST', body: { email } }),
+  inviteMember: (body) => request('/settings/team/invitations', { method: 'POST', body }),
+  restoreMember: (id) => request(`/settings/team/members/${id}/restore`, { method: 'POST' }),
   cancelInvitation: (id) => request(`/settings/team/invitations/${id}`, { method: 'DELETE' }),
   removeMember: (id) => request(`/settings/team/members/${id}`, { method: 'DELETE' }),
 
@@ -107,6 +108,7 @@ export const api = {
   disconnectGmail: () => request('/settings/email/connection', { method: 'DELETE' }),
 
   googleStatus: (signal) => request('/google/status', { signal }),
+  connectGoogle: (body) => request('/google/connect', { method: 'POST', body }), // { url } to open
   googleLocations: (signal) => request('/google/locations', { signal }),
   chooseGoogleLocation: (name) => request('/google/location', { method: 'PUT', body: { name } }),
   disconnectGoogle: () => request('/google/connection', { method: 'DELETE' }),
