@@ -1,6 +1,6 @@
 # LeadLoop: implementation
 
-This document describes how LeadLoop is built as of 21 December 2026, on `main` after pull request #1 and the fixes for security findings 2 and 3. It replaces the original project plan, which was written before any code existed. [README.md](README.md) covers setup, features and Code0 usage.
+This document describes how LeadLoop is built as of 21 December 2026, on `main` at `fdfefad`, after the fixes for security findings 1 to 5b. It replaces the original project plan, which was written before any code existed. [README.md](README.md) covers setup, features and Code0 usage.
 
 ## 1. Problem and scope
 
@@ -129,19 +129,27 @@ All routes start with `/api` and return `{ "data": ... }`, or `{ "error": { "cod
 
 ### Review findings
 
-Code0's Security Reviewer reviewed commit `55d3f50` on 21 December 2026.
+Code0's Security Reviewer reviewed commit `55d3f50` on 21 December 2026, and again after the first fixes.
 
 | # | Finding | Status |
 | --- | --- | --- |
 | 1 | Team members and a linked Google sign-in survived a password reset | Fixed by Code0 in `925157a`, `b5609ba` and `13c7429`; merged in pull request #1 |
 | 2 | `/auth/register` counted only failures, so registrations and confirmation emails were unlimited | Fixed: its own limiter counts every attempt (`routes/authRoutes.js`) |
 | 3 | The enquiry-form link filter accepted `evil.com?x` | Fixed: a domain followed by a path, query, port, punctuation or the end is refused (`validation/leadSchemas.js`) |
+| 4 | Reset emails could flood one person, and each cancelled the previous link | Fixed by Code0 in `221475b`: one email per person every five minutes (`User.resetSentAt`); earlier links keep working until one is used |
+| 5a | A wrong `TRUST_PROXY` let one visitor block sign-in for everyone, or avoid the limit | Fixed by Code0 in `221475b`: required in production, plus a per-account limit that spares browsers known through the `leadloop_device` cookie |
+| 5b | The demo seed ran in production with the example password | Fixed by Code0 in `221475b`: `loadDemoPassword` refuses both |
+| 5c | The session cookie is not `Secure` when `NODE_ENV` is not `production` | Open |
+| 5d | `APP_URL` may use `http://` in production, so emailed links would not be encrypted | Open |
 
-Code0's plan mentions findings 4 and 5, but their details were not saved.
+Smaller gaps remain:
+- joining a team counts only failed attempts;
+- the confirmation email includes the name as typed;
+- the link filter still accepts `evil.xn--p1ai` and `evil。com` (with a full-width dot).
 
 ## 7. Testing
 
-- **Server:** 133 tests in `server/tests`, using Supertest against the real Express app and an in-memory MongoDB. Google and Gmail are replaced by a fake `fetch`, and a separate replica-set test covers transactions. They cover:
+- **Server:** 144 tests in `server/tests`, using Supertest against the real Express app and an in-memory MongoDB. Google and Gmail are replaced by a fake `fetch`, and a separate replica-set test covers transactions. They cover:
   - validation and ownership;
   - follow-up dates either side of midnight;
   - race conditions, such as simultaneous sign-ups, edits and sends;
@@ -149,7 +157,7 @@ Code0's plan mentions findings 4 and 5, but their details were not saved.
   - review sync, email limits and the enquiry form.
 - **Client:** 16 tests in `client/tests` for the lead form, money formatting and contact links.
 - **Browser:** scripted Chrome runs with Playwright covered every main workflow, against temporary databases and simulated Google and mail servers. These scripts are not in the repository.
-- **Last run:** 21 December 2026 on `main`, after the security fixes: all 149 tests passed, `npm run build` passed, and `npm audit` found 0 vulnerabilities.
+- **Last run:** 21 December 2026 on `main` at `fdfefad`: all 160 tests passed, `npm run build` passed, and `npm audit` found 0 vulnerabilities.
 
 ## 8. Branches
 
@@ -159,10 +167,11 @@ Code0's plan mentions findings 4 and 5, but their details were not saved.
 
 ## 9. Next steps
 
-1. Check Code0's finding 1 screens in a browser: paused team members and the password prompts.
-2. Deploy, for example as one Render service with MongoDB Cloud, and test the enquiry form from a phone.
-3. Test with live Google services: Gmail sending as a test user, then reviews after Business Profile approval.
-4. Before a public launch:
+1. Fix findings 5c and 5d and the smaller gaps above.
+2. Check Code0's finding 1 screens in a browser: paused team members and the password prompts.
+3. Deploy, for example as one Render service with MongoDB Cloud, and test the enquiry form from a phone.
+4. Test with live Google services: Gmail sending as a test user, then reviews after Business Profile approval.
+5. Before a public launch:
    - get Google to verify the app;
    - send account emails from your own domain;
    - consider a CAPTCHA on the enquiry form.
