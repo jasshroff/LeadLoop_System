@@ -302,6 +302,10 @@ describe('public enquiry form', () => {
   it.each([
     ['contactName', { contactName: 'Win at www.spam.in' }],
     ['contactName', { contactName: 'spam.com' }],
+    ['contactName', { contactName: 'evil.com?x' }],
+    ['contactName', { contactName: 'Visit evil.com.' }],
+    ['serviceRequested', { serviceRequested: 'Go to evil.in:8080' }],
+    ['serviceRequested', { serviceRequested: 'Cheap deals at evil.co#top' }],
     ['serviceRequested', { serviceRequested: 'Visit https://spam.in/x now' }],
     ['ownerId', { ownerId: '507f1f77bcf86cd799439011' }],
     ['stage', { stage: 'won' }],
@@ -315,6 +319,7 @@ describe('public enquiry form', () => {
   it('accepts ordinary names and requests, and needs a way to reply', async () => {
     const { submit } = await form();
     expect((await submit({ contactName: 'Dr. A.P. Rao', serviceRequested: 'Repair 2.5 ton A.C. unit, approx. 3 hrs.' })).status).toBe(201);
+    expect((await submit({ contactName: 'Mrs. K.S. Iyer', serviceRequested: 'Fix 1.5 kW geyser, St. Mark’s Road' })).status).toBe(201);
     const res = await submit({ email: '', phone: '' });
     expect(Object.keys(res.body.error.fields).sort()).toEqual(['email', 'phone']);
   });

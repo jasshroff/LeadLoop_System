@@ -104,3 +104,15 @@ describe('request safety', () => {
     expect(JSON.stringify(malformed.body)).not.toMatch(/stack|node_modules/);
   });
 });
+
+it('limits successful registrations as well as failed ones', async () => {
+  const strict = createApp({ ...testConfig, authRateLimit: 2 });
+  const register = (n) => request(strict).post('/api/auth/register').send(account({ email: `owner${n}@example.com` }));
+  expect((await register(1)).status).toBe(201);
+  expect((await register(2)).status).toBe(201);
+  const blocked = await register(3);
+  expect([blocked.status, blocked.body.error.code]).toEqual([429, 'TOO_MANY_ATTEMPTS']);
+  // Signing in is limited separately, and only by failures.
+  const login = await request(strict).post('/api/auth/login').send({ email: 'owner1@example.com', password: 'correct-horse' });
+  expect(login.status).toBe(200);
+});

@@ -76,7 +76,9 @@ export const createLeadSchema = z.strictObject({
 
 // These two appear in the automatic thank-you, which goes out in the owner's name to an
 // address a stranger typed. Refusing links stops the form from being used to send spam.
-const LOOKS_LIKE_LINK = /:\/\/|www\.|[^\s.]\.[a-z]{2,}(\/|\s|$)|@/i;
+// A domain counts as a link when followed by a path, query, port, punctuation or the end,
+// so `evil.com?x` and `evil.com.` are refused while `Dr. A.P. Rao` is still accepted.
+const LOOKS_LIKE_LINK = /:\/\/|www\.|@|[a-z0-9-]\.[a-z]{2,}(?=[/?#:.,;!)]|\s|$)/i;
 const plainText = (message, max) =>
   requiredText(message, max).refine((value) => !LOOKS_LIKE_LINK.test(value), 'Please leave out links and email addresses.');
 
