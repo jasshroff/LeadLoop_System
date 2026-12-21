@@ -7,8 +7,8 @@ Repositories: jasshroff/leadloop_system
 
 - [x] Require the proxy setting and limit guesses per account
 - [x] Refuse unsafe demo seeding
-- [ ] Limit reset emails per person
-- [ ] Document the new settings and limits
+- [x] Limit reset emails per person
+- [x] Document the new settings and limits
 
 ---
 

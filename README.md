@@ -92,6 +92,12 @@ All settings live in `.env`, which git ignores. `.env.example` lists them with p
 
 Everything optional can be left blank: the app works, and its screens explain what needs setting up.
 
+On a live server:
+
+- Set `NODE_ENV=production`. Cookies are marked `Secure` only then.
+- Set `TRUST_PROXY` to the number of proxies in front of the API; the server will not start without it. It is often `1` on hosts such as Render, Railway or Fly, and `0` if visitors connect directly. The server cannot tell if the number is wrong. Too low, and all visitors share one rate limit; too high, and forged addresses avoid it.
+- Do not run `npm run seed`. It refuses in production, and refuses the example password everywhere, because the demo account's email is public.
+
 ### Optional: Google
 
 1. Create a project in [Google Cloud Console](https://console.cloud.google.com) and an OAuth client of type **Web application**, with the redirect address `http://localhost:5173/api/google/callback`.
@@ -123,6 +129,8 @@ React page → services/api.js → Express route → auth and validation middlew
 The main protections:
 
 - **Passwords:** hashed with bcrypt; failed sign-ins are rate-limited, and the limits are kept in MongoDB, so a restart does not reset them.
+- **Guesses from many addresses:** after 20 wrong passwords for one account in 15 minutes, only browsers that have signed in to it before can keep trying, up to their own limit of 20. They are recognised by a 180-day cookie, `leadloop_device`, which gives no access by itself.
+- **Reset emails:** at most one per person every five minutes. Asking again does not cancel an earlier link; using one link cancels the rest.
 - **Sessions:** an HTTP-only cookie (`Secure` in production) tied to a session record. Signing out deletes the record, so a copied cookie stops working.
 - **Cross-site requests:** state-changing requests from unknown origins are refused.
 - **Data access:** checked on the server for every request. Another account's lead returns the same 404 as a missing one.
@@ -142,8 +150,13 @@ On 21 December 2026, Code0's Security Reviewer checked the code at commit `55d3f
 | 1 | Team members and a linked Google sign-in kept access after a password reset | Fixed by Code0, merged in pull request #1 |
 | 2 | Registration counted only failed attempts towards its rate limit, so accounts and confirmation emails could be created without limit | Fixed: every registration attempt now counts |
 | 3 | The enquiry form's link filter let some links through, such as `evil.com?x` | Fixed: a domain followed by a path, query, port or punctuation is refused |
+| 4 | Reset emails were not limited per person, and each request cancelled the previous link | Fixed by Code0: one email every five minutes, and earlier links keep working |
+| 5a | A wrong `TRUST_PROXY` let one visitor block sign-in for everyone, or avoid the limit | Fixed by Code0: required in production, with a limit per account as well. The number itself must still be right |
+| 5b | The demo seed ran in production with the example password | Fixed by Code0: both are refused |
+| 5c | The session cookie is not `Secure` when `NODE_ENV` is not `production` | Open |
+| 5d | `APP_URL` may start with `http://` in production, so emailed links would not be encrypted | Open |
 
-Code0's plan mentions five findings, but its saved notes describe only these three. Findings 4 and 5 are not recorded.
+Smaller gaps remain in two of the fixes. For finding 2, joining a team counts only failed attempts, and the confirmation email includes the name as typed. For finding 3, `evil.xn--p1ai` and `evil。com` (with a full-width dot) are still accepted.
 
 ## Verification
 
@@ -151,7 +164,7 @@ Checked between 18 and 21 December 2026 on macOS with Node 22.23 and Chrome. Mos
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 133 server and 16 client tests passed |
+| `npm test` | 144 server and 16 client tests passed |
 | `npm run build` | Passed |
 | `npm audit` | 0 vulnerabilities |
 | Register, sign in, refresh, sign out, wrong password, duplicate email | Passed in the browser and in tests |
@@ -238,4 +251,5 @@ Most of the application was written with an AI coding assistant, Claude Code. Co
 - **Background work needs a running server.** Review checks and reminders stop while the server is asleep, as on some free hosts.
 - **Account limits:** one currency at a time, the email address can't be changed, and a person belongs to one team.
 - **Estimates only.** Values show pipeline size; they are not invoices or revenue.
-- **Two review findings are unknown.** Code0's notes don't say what findings 4 and 5 were.
+- **Two small review findings are open,** with a few gaps in the earlier fixes. See [Security review status](#security-review-status).
+- **During a password-guessing attack,** an owner on a new device must wait 15 minutes, reset the password or sign in with Google.
