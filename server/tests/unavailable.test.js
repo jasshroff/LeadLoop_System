@@ -47,4 +47,7 @@ it('needs the number of proxies to be stated in production', () => {
   }
   expect(loadConfig({ ...live, TRUST_PROXY: '0' }).trustProxy).toBe(0);
   expect(loadConfig({ ...live, TRUST_PROXY: '1' }).trustProxy).toBe(1);
+  // On Render, which runs one load balancer, an unset TRUST_PROXY means 1; an explicit value still wins.
+  expect(loadConfig({ ...live, TRUST_PROXY: undefined, RENDER: 'true' }).trustProxy).toBe(1);
+  expect(loadConfig({ ...live, TRUST_PROXY: '0', RENDER: 'true' }).trustProxy).toBe(0);
 });

@@ -70,10 +70,12 @@ export function loadConfig(env = process.env) {
   if (!Number.isInteger(port) || port < 0) problems.push('PORT must be a number.');
   // Too low and all visitors share one rate limit; too high and forged addresses avoid it.
   // Neither shows until an attack, so a live server must not fall back to a guess.
-  if (isProduction && !env.TRUST_PROXY?.trim()) {
+  // Render sets RENDER=true and puts exactly one load balancer in front of every web service.
+  const proxySetting = env.TRUST_PROXY?.trim() || (env.RENDER === 'true' ? '1' : '');
+  if (isProduction && !proxySetting) {
     problems.push('TRUST_PROXY is required in production: the number of proxies in front of the API, or 0 for none.');
   }
-  const trustProxy = Number(env.TRUST_PROXY || 0);
+  const trustProxy = Number(proxySetting || 0);
   if (!Number.isInteger(trustProxy) || trustProxy < 0) {
     problems.push('TRUST_PROXY must be the number of proxies in front of the API.');
   }

@@ -95,7 +95,7 @@ Everything optional can be left blank: the app works, and its screens explain wh
 On a live server:
 
 - Set `NODE_ENV=production`. Cookies are marked `Secure` only then.
-- Set `TRUST_PROXY` to the number of proxies in front of the API; the server will not start without it. It is often `1` on hosts such as Render, Railway or Fly, and `0` if visitors connect directly. The server cannot tell if the number is wrong. Too low, and all visitors share one rate limit; too high, and forged addresses avoid it.
+- Set `TRUST_PROXY` to the number of proxies in front of the API; the server will not start without it, except on Render, where it defaults to `1`. It is often `1` on hosts such as Render, Railway or Fly, and `0` if visitors connect directly. The server cannot tell if the number is wrong. Too low, and all visitors share one rate limit; too high, and forged addresses avoid it.
 - Do not run `npm run seed`. It refuses in production, and refuses the example password everywhere, because the demo account's email is public.
 
 ### Optional: Google
