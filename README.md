@@ -143,7 +143,7 @@ The main protections:
 
 ### Security review status
 
-On 21 December 2026, Code0's Security Reviewer checked the code at commit `55d3f50` (see [Code0 experience](#code0-experience)). It confirmed the findings below by testing them. It also found that `npm audit` reports no vulnerabilities, that no secrets are in the git history, and that every protected endpoint returns 401 without a session.
+On 21 December 2026, Code0's Security Reviewer checked the code at commit `55d3f50`, then reviewed it again after the first fixes (see [Code0 experience](#code0-experience)). It confirmed the findings below by testing them. It also found that `npm audit` reports no vulnerabilities, that no secrets are in the git history, and that every protected endpoint returns 401 without a session.
 
 | # | Finding | Status |
 | --- | --- | --- |
@@ -182,7 +182,7 @@ Code0's notes say the screens for its finding 1 fix had not been checked in a br
 
 ## Code0 experience
 
-I used Code0 (Code-Zero), Frigga Cloud's AI assistant for VS Code, in three ways:
+I used Code0 (Code-Zero), Frigga Cloud's AI assistant for VS Code, in three ways, across four activities:
 - **Managing git branches:** setting up the branch structure for this repository.
 - **Security checks:** reviewing the whole app, and writing tests that prove each fix.
 - **Fixing bugs:** planning a fix with me, then making and testing it on its own branch.
@@ -209,7 +209,7 @@ Everything below comes from Code0's saved notes and plan and from the git histor
   - Confirmed that every protected endpoint returns 401 without a session, that `npm audit` is clean, and that no secrets are in the git history.
   - Wrote new automated tests with its fix, in `server/tests/account.test.js` and `google.test.js`. They prove an intruder is locked out after a reset, and that inviting or connecting Google fails without the right password.
 - **How it helped:** it found a real weakness that ordinary feature tests had missed: someone who got into an account kept access even after the owner reset the password.
-- **Checked independently:** I reproduced findings 2 and 3 before fixing them. On 21 December, after the fixes, all 149 tests pass and `npm audit` reports 0 vulnerabilities.
+- **Checked independently:** I reproduced findings 2 and 3 before they were fixed. After all the fixes, on 21 December, the 160 tests pass and `npm audit` reports 0 vulnerabilities.
 
 ### 3. Fixing bugs
 
@@ -228,6 +228,22 @@ Everything below comes from Code0's saved notes and plan and from the git histor
   - the enquiry form's link filter now also catches `evil.com?x`, `evil.com.` and `evil.in:8080`.
 
   New tests cover both.
+
+### 4. A second security review, and more fixes
+
+- **Date:** 21 December 2026. **Agents:** Security Reviewer, then the Code-Zero lead.
+- **What I asked:** check the code again after the first fixes, then fix what was still open.
+- **What Code0 found:**
+  - Findings 4 and 5 were still open, and it reproduced them: reset emails could flood one person and cancel their earlier link, and there were four configuration risks, 5a to 5d.
+  - Gaps in the fixes for findings 2 and 3, such as `evil.xn--p1ai` still passing the link filter.
+- **What Code0 did:** after I approved its plan, it fixed findings 4, 5a and 5b in commit `221475b` (co-authored by Code-Zero), with new tests, and documented the settings in `fdfefad`:
+  - `TRUST_PROXY` is now required in production;
+  - each account has its own sign-in limit as well;
+  - the demo seed refuses production and the example password;
+  - reset emails go out at most once every five minutes.
+- **What I decided:** after many wrong passwords for one account, block strangers but not browsers that have signed in to it before. Blocking everyone would let anyone who knows an owner's email keep them out. The rejected alternative was no limit per account at all.
+- **Checked independently:** the code has the changes the plan describes, and all 144 server and 16 client tests pass on `main`. The plan's check of sign-in limits from two networks needs a live host, so it has not been done.
+- **Still open:** findings 5c and 5d, and the smaller gaps listed under [Security review status](#security-review-status).
 
 ### Other tools
 
