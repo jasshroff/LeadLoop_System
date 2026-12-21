@@ -11,7 +11,7 @@ Small service businesses get inquiries by phone, walk-in, social media and refer
 ## Features
 
 - **Accounts:** register, sign in and sign out, with a session that survives a refresh. Owners can also register with the Google account that manages their business on Google Maps. Each account has one currency (Indian rupees by default) and one timezone.
-- **Settings:** change your name, business name, currency, timezone and password. Owners who registered with Google can add a password.
+- **Settings:** change your name, business name, currency, timezone and password, or delete the account. Owners who registered with Google can add a password.
 - **Teams:** invite people to work on your leads. Business settings and connections stay with the owner.
 - **Lead capture:** contact, service, source, estimated value, follow-up date and notes. A phone number or an email is enough.
 - **Pipeline:** `new`, `contacted`, `quoted`, `won` and `lost`, with combined search, filters and sorting.
@@ -166,6 +166,7 @@ All routes start with `/api`. Everything except register, login, logout, health,
 | `PATCH` | `/leads/:id/stage` | Change stage |
 | `POST` | `/leads/:id/thank-you` | Send the thank-you email, if it has not been sent |
 | `GET` | `/settings/account` | Whether the account has a password |
+| `DELETE` | `/settings/account` | Delete the account; needs the password and `confirm: "DELETE"` |
 | `PUT` | `/settings/profile`, `/settings/password` | Update details; change or set the password |
 | `POST` | `/leads/:id/emails` | Email the lead from the owner's Gmail |
 | `GET`, `POST` | `/enquiries/:slug` | Public: read or submit an enquiry form |
@@ -208,7 +209,7 @@ Checked on 18 to 20 December 2026, on macOS with Node 22.23 and Chrome.
 
 | Check | Result |
 |---|---|
-| `npm test` | 111 server and 16 client tests passed |
+| `npm test` | 128 server and 16 client tests passed |
 | Register, refresh, sign out, bad credentials | Passed in the browser and in tests |
 | Duplicate email, including simultaneous sign-ups | Passed in tests |
 | Phone-only and email-only leads; invalid input rejected with field errors | Passed in tests |
@@ -227,6 +228,7 @@ Checked on 18 to 20 December 2026, on macOS with Node 22.23 and Chrome.
 | Password reset and email confirmation links | Passed in the browser and in tests, with a simulated mail account |
 | Team: invite, join, owner-only settings, removal | Passed in the browser and in tests |
 | Enquiry form: public submission to lead, spam checks, limits, new link | Passed in the browser and in tests |
+| Account deletion: owner removes business, team and Google access; member leaves; other accounts untouched | Passed in the browser and in tests |
 | Daily reminder, timing and once a day | Passed in tests |
 | Currency conversion, with and without a transaction | Passed in the browser and in tests |
 | Paged lists; rate limits shared between servers; copied session ended by sign-out | Passed in tests |

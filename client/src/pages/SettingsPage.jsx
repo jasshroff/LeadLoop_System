@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { DeleteAccount } from '../components/DeleteAccount.jsx';
 import { EnquiryFormPanel } from '../components/EnquiryFormPanel.jsx';
 import { Field } from '../components/Field.jsx';
 import { PageHeader } from '../components/Layout.jsx';
@@ -41,6 +42,7 @@ export function SettingsPage() {
               </p>
             </section>
           )}
+          {account && <DeleteAccount hasPassword={account.hasPassword} />}
         </div>
       </div>
     </>

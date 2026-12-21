@@ -390,6 +390,17 @@ describe('review feed', () => {
     expect(count()).toBe(before + 1);
   });
 
+  it('revokes Google access when the owner deletes their account', async () => {
+    google.reviews = [review('a')];
+    const agent = await connected();
+    const res = await agent.delete('/api/settings/account').send({ confirm: 'DELETE' });
+    expect(res.status).toBe(204);
+    expect(google.calls.at(-1)).toMatchObject({ path: 'oauth2.googleapis.com/revoke', form: { token: 'refresh-secret' } });
+    expect([await GoogleConnection.countDocuments(), await Review.countDocuments(), await Lead.countDocuments()]).toEqual([0, 0, 0]);
+    // The Google account no longer signs in to anything.
+    expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/register?google=no_account`);
+  });
+
   it('expires stored reviews after 30 days', async () => {
     const ttl = (await Review.collection.indexes()).find((index) => index.expireAfterSeconds);
     expect(ttl).toMatchObject({ key: { fetchedAt: 1 }, expireAfterSeconds: 2_592_000 });

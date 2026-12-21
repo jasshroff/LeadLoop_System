@@ -99,6 +99,7 @@ export const api = {
   removeMember: (id) => request(`/settings/team/members/${id}`, { method: 'DELETE' }),
 
   account: (signal) => request('/settings/account', { signal }),
+  deleteAccount: (body) => request('/settings/account', { method: 'DELETE', body }),
   updateProfile: (body) => request('/settings/profile', { method: 'PUT', body }),
   changePassword: (body) => request('/settings/password', { method: 'PUT', body }),
 

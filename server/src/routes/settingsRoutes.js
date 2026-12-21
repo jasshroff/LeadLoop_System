@@ -7,7 +7,7 @@ import { requireOwner } from '../middleware/auth.js';
 import { authLimiter } from '../middleware/authLimiter.js';
 import { validateBody, validateId } from '../middleware/validate.js';
 import { emailSettingsSchema } from '../validation/emailSchemas.js';
-import { enquirySettingsSchema, inviteSchema, passwordSchema } from '../validation/settingsSchemas.js';
+import { deleteAccountSchema, enquirySettingsSchema, inviteSchema, passwordSchema } from '../validation/settingsSchemas.js';
 
 export function settingsRoutes(config) {
   const router = Router();
@@ -20,6 +20,7 @@ export function settingsRoutes(config) {
   router.put('/profile', controller.updateProfile);
   router.put('/password', passwordLimiter, validateBody(passwordSchema), controller.changePassword);
   router.get('/email', readSettings);
+  router.delete('/account', passwordLimiter, validateBody(deleteAccountSchema), controller.deleteAccount);
 
   router.use(requireOwner);
   router.put('/email', validateBody(emailSettingsSchema), updateSettings);
