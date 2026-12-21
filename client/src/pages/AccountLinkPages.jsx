@@ -47,7 +47,8 @@ export function ForgotPasswordPage() {
   if (sentTo) {
     return (
       <Done title="Check your email" action="Back to sign in">
-        If {sentTo} has a LeadLoop account, a link to choose a new password is on its way. It works for one hour.
+        If {sentTo} has a LeadLoop account, a link to choose a new password is on its way. It works for one hour. We
+        send at most one every five minutes, so if you asked just before, use the email you already have.
       </Done>
     );
   }

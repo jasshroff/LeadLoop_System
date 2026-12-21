@@ -1,6 +1,6 @@
 import { resetPassword, sendPasswordReset, sendVerification, verifyEmail } from '../services/accountLinks.js';
 import { registerUser, toPublicUser, verifyCredentials } from '../services/authService.js';
-import { endSession, startSession } from '../services/sessionService.js';
+import { endSession, rememberBrowser, startSession } from '../services/sessionService.js';
 import { getInvitation, joinTeam } from '../services/teamService.js';
 import { ApiError } from '../utils/errors.js';
 
@@ -39,7 +39,9 @@ export const authController = (config) => ({
     sendPasswordReset(req.validated.email, req.app.locals.accountMail).catch(logMailError);
   },
   async reset(req, res) {
-    await resetPassword(req.validated.token, req.validated.password);
+    const email = await resetPassword(req.validated.token, req.validated.password);
+    // They proved the address is theirs, so guesses made elsewhere must not keep them out.
+    if (email) rememberBrowser(res, email, config);
     res.status(204).end();
   },
   async resendVerification(req, res) {

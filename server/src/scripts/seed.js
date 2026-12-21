@@ -1,7 +1,7 @@
 // Creates (or resets) one demo account with fictional leads. Other accounts are untouched.
 import mongoose from 'mongoose';
 import { connectDb } from '../config/db.js';
-import { loadConfig } from '../config/env.js';
+import { loadConfig, loadDemoPassword } from '../config/env.js';
 import { Lead } from '../models/Lead.js';
 import { User } from '../models/User.js';
 import { registerUser } from '../services/authService.js';
@@ -63,10 +63,7 @@ const leads = [
 
 try {
   const config = loadConfig();
-  const password = process.env.DEMO_PASSWORD;
-  if (!password || password.length < 8) {
-    throw new Error('Set DEMO_PASSWORD (8+ characters) before seeding.');
-  }
+  const password = loadDemoPassword();
   await connectDb(config.mongoUri);
 
   const previous = await User.findOne({ email: EMAIL });

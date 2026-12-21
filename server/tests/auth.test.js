@@ -1,7 +1,10 @@
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { User } from '../src/models/User.js';
+import { createToken } from '../src/services/accountLinks.js';
+import { hashEmail } from '../src/services/sessionService.js';
 import { account, app, signedIn, testConfig, useDatabase } from './helpers.js';
 
 useDatabase();
@@ -78,6 +81,79 @@ describe('authentication', () => {
     const blocked = await attempt();
     expect(blocked.status).toBe(429);
     expect(blocked.body.error.code).toBe('TOO_MANY_ATTEMPTS');
+  });
+});
+
+describe('guesses at one account from many addresses', () => {
+  const LIMIT = 3;
+  // Behind one proxy, so each forwarded address is a different visitor.
+  const live = createApp({ ...testConfig, trustProxy: 1, authRateLimit: LIMIT });
+  let visitor = 0;
+  const login = (client, body) => {
+    visitor += 1;
+    return client
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', `203.0.113.${visitor}`)
+      .send({ email: 'asha@example.com', password: 'correct-horse', ...body });
+  };
+  const attack = async (email = 'asha@example.com') => {
+    const statuses = [];
+    for (let i = 0; i <= LIMIT; i += 1) statuses.push((await login(request(live), { email, password: 'wrong' })).status);
+    return statuses;
+  };
+  const register = async (overrides) => {
+    const agent = request.agent(live);
+    await agent.post('/api/auth/register').send(account(overrides));
+    return agent;
+  };
+
+  it('blocks strangers but not a browser that has signed in before', async () => {
+    const owner = await register();
+    await owner.post('/api/auth/logout');
+    expect(await attack()).toEqual([401, 401, 401, 429]);
+    expect((await login(request(live))).status).toBe(429); // even with the right password
+    expect((await login(owner)).status).toBe(200);
+  });
+
+  it('gives a known browser its own limit', async () => {
+    const owner = await register();
+    const statuses = [];
+    for (let i = 0; i <= LIMIT; i += 1) statuses.push((await login(owner, { password: 'wrong' })).status);
+    expect(statuses).toEqual([401, 401, 401, 429]);
+    expect((await login(request(live))).status).toBe(200); // others are not affected
+  });
+
+  it('does not trust a cookie that is forged or for another account', async () => {
+    await register();
+    const other = await register({ email: 'other@example.com' });
+    await attack();
+    expect((await login(other)).status).toBe(429);
+    const forged = jwt.sign({ purpose: 'device', account: hashEmail('asha@example.com') }, 'x'.repeat(32), { jwtid: '1' });
+    const res = await login({ post: (path) => request(live).post(path).set('Cookie', `leadloop_device=${forged}`) });
+    expect(res.status).toBe(429);
+  });
+
+  it('treats unknown emails alike', async () => {
+    expect(await attack('nobody@example.com')).toEqual([401, 401, 401, 429]);
+  });
+
+  it('lets someone back in after resetting their password', async () => {
+    await register();
+    await attack();
+    const { _id } = await User.findOne({ email: 'asha@example.com' });
+    const browser = request.agent(live);
+    const token = await createToken('reset', _id);
+    expect((await browser.post('/api/auth/reset').send({ token, password: 'battery-staple' })).status).toBe(204);
+    expect((await login(browser, { password: 'battery-staple' })).status).toBe(200);
+    expect((await login(request(live), { password: 'battery-staple' })).status).toBe(429);
+  });
+
+  it('gives no access by itself', async () => {
+    const res = await request(live).post('/api/auth/register').send(account());
+    const device = res.headers['set-cookie'].find((cookie) => cookie.startsWith('leadloop_device='));
+    expect(device).toMatch(/Path=\/api\/auth;.*HttpOnly/);
+    const value = device.split(';')[0].split('=')[1];
+    expect((await request(live).get('/api/auth/me').set('Cookie', `leadloop_session=${value}`)).status).toBe(401);
   });
 });
 

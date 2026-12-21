@@ -28,6 +28,18 @@ function loadSmtp(env, problems) {
   return { from, transport: { host, port, secure: port === 465, requireTLS: true, auth: { user, pass } } };
 }
 
+/** For `npm run seed` only. The demo account's email is public, so its password must not be. */
+export function loadDemoPassword(env = process.env) {
+  if (env.NODE_ENV === 'production') {
+    throw new Error('The demo account cannot be created in production, because its email address is public.');
+  }
+  const password = env.DEMO_PASSWORD;
+  if (!password || password.length < 8) throw new Error('Set DEMO_PASSWORD (8+ characters) before seeding.');
+  // The placeholder in .env.example, which anyone can read.
+  if (password === 'replace-me-too') throw new Error('Change DEMO_PASSWORD from the example before seeding.');
+  return password;
+}
+
 /** Reads and validates configuration once, so a bad deployment fails at startup. */
 export function loadConfig(env = process.env) {
   const isProduction = env.NODE_ENV === 'production';
@@ -56,6 +68,11 @@ export function loadConfig(env = process.env) {
 
   const port = Number(env.PORT || 4000);
   if (!Number.isInteger(port) || port < 0) problems.push('PORT must be a number.');
+  // Too low and all visitors share one rate limit; too high and forged addresses avoid it.
+  // Neither shows until an attack, so a live server must not fall back to a guess.
+  if (isProduction && !env.TRUST_PROXY?.trim()) {
+    problems.push('TRUST_PROXY is required in production: the number of proxies in front of the API, or 0 for none.');
+  }
   const trustProxy = Number(env.TRUST_PROXY || 0);
   if (!Number.isInteger(trustProxy) || trustProxy < 0) {
     problems.push('TRUST_PROXY must be the number of proxies in front of the API.');

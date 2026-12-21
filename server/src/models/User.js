@@ -22,6 +22,8 @@ const userSchema = new mongoose.Schema(
       slug: { type: String },
     },
     emailVerified: { type: Boolean, default: false },
+    // When a password-reset email was last sent, so nobody can flood this person with them.
+    resetSentAt: { type: Date, default: null },
     // Set for team members: the owner whose leads they work on.
     memberOf: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     // Set on team members when their owner resets a forgotten password. They cannot sign in

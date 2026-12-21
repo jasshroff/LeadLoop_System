@@ -1,8 +1,11 @@
+import { createHash, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { Session } from '../models/Session.js';
 import { User } from '../models/User.js';
 
 export const SESSION_COOKIE = 'leadloop_session';
+const DEVICE_COOKIE = 'leadloop_device';
+const DEVICE_DAYS = 180;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const cookieOptions = (config) => ({
@@ -21,6 +24,32 @@ export async function startSession(res, user, config) {
     expiresIn: `${config.sessionDays}d`,
   });
   res.cookie(SESSION_COOKIE, token, { ...cookieOptions(config), maxAge });
+  rememberBrowser(res, user.email, config);
+}
+
+export const hashEmail = (email) => createHash('sha256').update(email).digest('hex');
+
+/**
+ * Marks a browser that has proved it belongs to an account, so guesses made elsewhere cannot
+ * lock it out; see accountLimiter. It gives no access, and signing out leaves it in place.
+ */
+export function rememberBrowser(res, email, config) {
+  const token = jwt.sign({ purpose: 'device', account: hashEmail(email) }, config.jwtSecret, {
+    algorithm: 'HS256',
+    jwtid: randomUUID(),
+    expiresIn: `${DEVICE_DAYS}d`,
+  });
+  res.cookie(DEVICE_COOKIE, token, { ...cookieOptions(config), path: '/api/auth', maxAge: DEVICE_DAYS * DAY_MS });
+}
+
+/** The ID of a browser that has signed in to this account before, or null. */
+export function knownBrowser(req, email, config) {
+  try {
+    const device = jwt.verify(req.cookies?.[DEVICE_COOKIE] ?? '', config.jwtSecret, { algorithms: ['HS256'] });
+    return device.purpose === 'device' && device.account === hashEmail(email) ? device.jti : null;
+  } catch {
+    return null;
+  }
 }
 
 function readToken(token, config) {

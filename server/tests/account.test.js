@@ -60,6 +60,56 @@ describe('forgotten password', () => {
     expect((await post('/reset', { token, password: 'battery-staple' })).status).toBe(400);
   });
 
+  describe('asked for repeatedly', () => {
+    const forgot = () => post('/forgot', { email: 'asha@example.com' });
+    const resets = () => mail.filter(({ subject }) => subject.startsWith('Reset'));
+    const fiveMinutesLater = () =>
+      User.updateOne({ email: 'asha@example.com' }, { $set: { resetSentAt: new Date(Date.now() - 5 * 60_000 - 1000) } });
+    // Emails go out after the reply, so give any extra ones time to appear.
+    const settle = () => new Promise((resolve) => { setTimeout(resolve, 200); });
+
+    it('sends one email every five minutes, even for requests that arrive together', async () => {
+      await signedIn();
+      await nextMail();
+      const replies = await Promise.all([1, 2, 3, 4, 5].map(forgot));
+      expect(replies.map((res) => res.status)).toEqual([202, 202, 202, 202, 202]);
+      await settle();
+      expect(resets()).toHaveLength(1);
+      await forgot();
+      await settle();
+      expect(resets()).toHaveLength(1);
+      await fiveMinutesLater();
+      await forgot();
+      await vi.waitFor(() => expect(resets()).toHaveLength(2));
+    });
+
+    it('keeps the earlier link working, until either one is used', async () => {
+      await signedIn();
+      await forgot();
+      await vi.waitFor(() => expect(resets()).toHaveLength(1));
+      await fiveMinutesLater();
+      await forgot();
+      await vi.waitFor(() => expect(resets()).toHaveLength(2));
+      const [first, second] = resets().map(tokenIn);
+      expect((await post('/reset', { token: first, password: 'battery-staple' })).status).toBe(204);
+      expect((await post('/reset', { token: second, password: 'another-one' })).body.error.code).toBe('LINK_EXPIRED');
+    });
+
+    it('can be asked for again at once if the email could not be sent', async () => {
+      await signedIn();
+      await nextMail();
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { mailer } = app.locals.accountMail;
+      app.locals.accountMail.mailer = { send: async () => { throw new Error('mail server down'); } };
+      await forgot();
+      await vi.waitFor(() => expect(log).toHaveBeenCalled());
+      log.mockRestore();
+      app.locals.accountMail.mailer = mailer;
+      await forgot();
+      await vi.waitFor(() => expect(resets()).toHaveLength(1));
+    });
+  });
+
   it('says so when the server cannot send email', async () => {
     app.locals.accountMail = original;
     expect((await request(app).get('/api/auth/options')).body.data.accountEmail).toBe(false);
