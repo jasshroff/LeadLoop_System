@@ -38,7 +38,6 @@ The plan's JWT-only session became a JWT tied to a session record, so signing ou
 - Invoicing and payments.
 - Several currencies in one account.
 - A CAPTCHA.
-- A public deployment.
 
 ## 2. Architecture
 
@@ -169,7 +168,7 @@ Smaller gaps remain:
 
 1. Fix the smaller gaps above.
 2. Check Code0's finding 1 screens in a browser: paused team members and the password prompts.
-3. Deploy with the Render Blueprint in `render.yaml` (see the README's Deployment section). Then check the sign-in limits from two networks, and test the enquiry form from a phone.
+3. On the live site, https://leadloop-system.onrender.com (see the README's Deployment section), check the sign-in limits from two networks, and test the enquiry form from a phone.
 4. Test with live Google services: Gmail sending as a test user, then reviews after Business Profile approval.
 5. Before a public launch:
    - get Google to verify the app;

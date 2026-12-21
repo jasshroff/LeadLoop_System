@@ -2,6 +2,8 @@
 
 LeadLoop helps an independent service business turn incoming enquiries into booked work. It keeps every lead, the next follow-up and the outcome in one simple pipeline.
 
+**Live app:** [leadloop-system.onrender.com](https://leadloop-system.onrender.com/sign-in). It runs on Render's free plan, so the first visit after a quiet spell can take about a minute to load.
+
 Small businesses such as repair technicians, tutors, photographers and home-service providers get enquiries by phone, walk-in, WhatsApp, Google Maps and referral. When the owner is also doing the work, replies get forgotten and quotes go cold. LeadLoop gives them one place to record each enquiry, see who needs a reply today, and learn which opportunities became work.
 
 ![Dashboard with summary cards, due follow-ups and Google reviews](docs/screenshots/google-reviews.png)
@@ -113,7 +115,9 @@ These need a mail account for LeadLoop itself, because someone who is locked out
 
 ## Deployment
 
-The repository includes a [Render](https://render.com) Blueprint, `render.yaml`. It describes one web service, in Render's Singapore region, that runs the API and serves the built client, so cookies stay on one site.
+LeadLoop is live on [Render](https://render.com) at [leadloop-system.onrender.com](https://leadloop-system.onrender.com/sign-in). The steps below are for deploying your own copy.
+
+The repository includes a Render Blueprint, `render.yaml`. It describes one web service, in Render's Singapore region, that runs the API and serves the built client, so cookies stay on one site.
 
 ### Before you deploy
 
@@ -150,7 +154,14 @@ On 21 December 2026, a clean copy was installed and built the way Render does, t
 - With correct settings, `/api/health` answered 200 and deep links served the app.
 - Both cookies came back `Secure` on an HTTPS request.
 
-Nothing has been deployed to Render yet.
+### Checked on the live site
+
+Also on 21 December 2026, these were checked at `https://leadloop-system.onrender.com`, without signing in:
+
+- `/api/health` answered 200, which means MongoDB is reachable.
+- `/sign-in` and the deep link `/leads` served the app.
+- `/api/leads` and `/api/auth/me` returned 401 without a session.
+- `http://` addresses redirect to `https://`, and the security headers are present.
 
 ## How it works
 
@@ -215,9 +226,10 @@ Checked between 18 and 21 December 2026 on macOS with Node 22.23 and Chrome. Mos
 | Enquiry form, Google review leads, Gmail thank-yous, reminders, team, password reset, account deletion | Passed in tests and the browser, against a simulated Google and mail server |
 | Database stopped and restarted | The API answered 503, then recovered without a restart |
 | MongoDB Cloud connection | Passed: registered, added a lead and refreshed |
+| Live site on Render | Health check, page loading, 401 without a session and HTTPS redirect passed (see [Checked on the live site](#checked-on-the-live-site)) |
 | Phone width (360 to 390 px) | No sideways scrolling on the main pages |
 
-**Not checked:** live Gmail delivery, the live Google Business Profile APIs, a public deployment, browsers other than Chrome, and screen readers.
+**Not checked:** live Gmail delivery, the live Google Business Profile APIs, signed-in use of the live site, sign-in limits from two networks, browsers other than Chrome, and screen readers.
 
 Code0's notes say the screens for its finding 1 fix had not been checked in a browser. The only screen change since is account deletion, which was checked.
 
@@ -283,7 +295,7 @@ Everything below comes from Code0's saved notes and plan and from the git histor
   - the demo seed refuses production and the example password;
   - reset emails go out at most once every five minutes.
 - **What I decided:** after many wrong passwords for one account, block strangers but not browsers that have signed in to it before. Blocking everyone would let anyone who knows an owner's email keep them out. The rejected alternative was no limit per account at all.
-- **Checked independently:** the code has the changes the plan describes, and all 144 server and 16 client tests pass on `main`. The plan's check of sign-in limits from two networks needs a live host, so it has not been done.
+- **Checked independently:** the code has the changes the plan describes, and all 144 server and 16 client tests pass on `main`. The plan's check of sign-in limits from two networks needs a live host. The app is now live, but this check has not been done yet.
 - **Afterwards:** findings 5c and 5d were fixed without Code0, with new tests in `server/tests/deployment.test.js`. The smaller gaps listed under [Security review status](#security-review-status) are still open.
 
 ### Other tools
@@ -298,7 +310,7 @@ Most of the application was written with an AI coding assistant, Claude Code. Co
 
 ## Limitations
 
-- **Not deployed yet.** The project is ready for Render (see [Deployment](#deployment)); the enquiry form link works for customers only once it is live.
+- **The live site sleeps.** On Render's free plan it stops after 15 minutes without visitors and takes about a minute to wake, so a customer opening the enquiry form may have to wait.
 - **Password-reset emails need a paid host plan, or another host.** Render's free plan blocks outgoing mail on ports 465 and 587. Gmail thank-you emails are unaffected, because they use Google's web API.
 - **Google reviews need Google's approval.** Until then, Google refuses every request (error 429), and no review leads arrive.
 - **Gmail needs verification for public use.** Gmail sending works for test users now. Before a public launch, Google must verify the app, and in testing mode access may end after about 7 days.
@@ -306,7 +318,7 @@ Most of the application was written with an AI coding assistant, Claude Code. Co
 - **Review leads expire.** Google's policy limits storing review content to 30 days, so untouched review leads are removed after that.
 - **Manual for other channels.** Phone calls, walk-ins and social-media messages are entered by hand. WhatsApp and Google Calendar open with details filled in, but LeadLoop does not post there itself.
 - **No CAPTCHA on the enquiry form.** It has limits and a hidden trap for bots.
-- **Background work needs a running server.** Review checks and reminders stop while the server is asleep, as on some free hosts.
+- **Background work needs a running server.** Review checks and reminders stop while the server is asleep, as happens on the live site's free plan.
 - **Account limits:** one currency at a time, the email address can't be changed, and a person belongs to one team.
 - **Estimates only.** Values show pipeline size; they are not invoices or revenue.
 - **Two small review findings are open,** with a few gaps in the earlier fixes. See [Security review status](#security-review-status).
