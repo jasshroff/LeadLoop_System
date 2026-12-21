@@ -41,15 +41,15 @@ export async function endSession(req, res, config) {
 export const endAllSessions = (userId) => Session.deleteMany({ userId });
 
 /**
- * Returns null for a missing, expired, tampered or ended session. Otherwise `actor` is the
- * person signed in, and `owner` is the account whose data they work with: their own, or for
+ * Returns null for a missing, expired, tampered or ended session, and for a paused team
+ * member. Otherwise `actor` is the person signed in, and `owner` is the account whose data they work with: their own, or for
  * a team member, the owner who invited them.
  */
 export async function findSession(token, config) {
   const filter = readToken(token, config);
   const session = filter && (await Session.findOne({ ...filter, expiresAt: { $gt: new Date() } }));
   const actor = session && (await User.findById(session.userId));
-  if (!actor) return null;
+  if (!actor || actor.pausedAt) return null;
   const owner = actor.memberOf ? await User.findById(actor.memberOf) : actor;
   return owner && { actor, owner, signedInAt: session.createdAt.getTime() };
 }

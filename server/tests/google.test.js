@@ -5,6 +5,8 @@ import { loadConfig } from '../src/config/env.js';
 import { GoogleConnection } from '../src/models/GoogleConnection.js';
 import { Review } from '../src/models/Review.js';
 import { Lead } from '../src/models/Lead.js';
+import { User } from '../src/models/User.js';
+import { createToken, resetPassword } from '../src/services/accountLinks.js';
 import { runJobs } from '../src/services/jobs.js';
 import { BUSINESS_SCOPE, GOOGLE_ENDPOINTS } from '../src/services/googleApi.js';
 import { account, app as plainApp, signedIn, testConfig, useDatabase } from './helpers.js';
@@ -167,6 +169,21 @@ describe('registering with Google', () => {
     expect((await agent.get('/api/auth/me')).body.data.businessName).toBe('Asha Repairs');
     expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/`);
   });
+});
+
+it('unlinks a Google sign-in when a forgotten password is reset, until it is connected again', async () => {
+  const agent = request.agent(app);
+  await agent.post('/api/auth/register').send(account());
+  await viaGoogle(agent, 'connect');
+  expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/`);
+
+  const { _id } = await User.findOne({ email: 'asha@example.com' });
+  await resetPassword(await createToken('reset', _id), 'battery-staple');
+  expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/register?google=no_account`);
+
+  await agent.post('/api/auth/login').send({ email: 'asha@example.com', password: 'battery-staple' });
+  await viaGoogle(agent, 'connect', undefined, 'battery-staple');
+  expect((await viaGoogle(request.agent(app), 'signin')).location).toBe(`${APP_URL}/`);
 });
 
 describe('review feed', () => {

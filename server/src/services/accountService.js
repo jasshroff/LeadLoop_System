@@ -7,8 +7,8 @@ import { ApiError, validationError } from '../utils/errors.js';
 import { hashPassword } from './authService.js';
 import { endAllSessions } from './sessionService.js';
 
-// How recently a Google-only owner must have signed in to add a password, so an unattended
-// session cannot be turned into permanent access.
+// How recently a Google-only owner must have signed in to pass confirmIdentity, so an
+// unattended session cannot be turned into permanent access.
 const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
 
 export async function hasPassword(user) {
@@ -45,8 +45,11 @@ export async function updateProfile(user, { exchangeRate, ...profile }) {
   return User.findById(user._id);
 }
 
-/** Ends every session; the caller then starts a new one for this device. */
-export async function changePassword(user, { currentPassword, newPassword }, signedInAt) {
+/**
+ * Checks that the owner themselves is present before anything that gives lasting access.
+ * Returns the current password hash, if there is one.
+ */
+export async function confirmIdentity(user, currentPassword, signedInAt) {
   const { passwordHash } = await User.findById(user._id).select('+passwordHash');
   if (passwordHash) {
     // A field error rather than a 401, which the client treats as being signed out.
@@ -54,11 +57,17 @@ export async function changePassword(user, { currentPassword, newPassword }, sig
     if (!(await bcrypt.compare(currentPassword, passwordHash))) {
       throw validationError({ currentPassword: 'That is not your current password.' });
     }
-    if (currentPassword === newPassword) {
-      throw validationError({ newPassword: 'Choose a password you are not already using.' });
-    }
   } else if (Date.now() - signedInAt > RECENT_SIGN_IN_MS) {
-    throw new ApiError(403, 'RECENT_SIGN_IN_REQUIRED', 'For your security, sign out, sign in with Google again, then set your password.');
+    throw new ApiError(403, 'RECENT_SIGN_IN_REQUIRED', 'For your security, sign out, sign in with Google again, then try again.');
+  }
+  return passwordHash;
+}
+
+/** Ends every session; the caller then starts a new one for this device. */
+export async function changePassword(user, { currentPassword, newPassword }, signedInAt) {
+  const passwordHash = await confirmIdentity(user, currentPassword, signedInAt);
+  if (passwordHash && currentPassword === newPassword) {
+    throw validationError({ newPassword: 'Choose a password you are not already using.' });
   }
 
   const { matchedCount } = await User.updateOne(

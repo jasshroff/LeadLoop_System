@@ -21,7 +21,12 @@ export async function getTeam(owner) {
   return {
     owner: { name: owner.name, email: owner.email },
     limit: TEAM_LIMIT,
-    members: members.map((member) => ({ id: String(member._id), name: member.name, email: member.email })),
+    members: members.map((member) => ({
+      id: String(member._id),
+      name: member.name,
+      email: member.email,
+      paused: Boolean(member.pausedAt),
+    })),
     invites: invites.map((invite) => ({ id: String(invite._id), email: invite.email, expiresAt: invite.expiresAt })),
   };
 }
@@ -81,10 +86,18 @@ export async function joinTeam({ token, name, password }) {
   });
 }
 
+const memberNotFound = () => new ApiError(404, 'NOT_FOUND', 'That team member could not be found.');
+
 export async function removeMember(owner, id) {
   const { deletedCount } = await User.deleteOne({ _id: id, memberOf: owner._id });
-  if (!deletedCount) throw new ApiError(404, 'NOT_FOUND', 'That team member could not be found.');
+  if (!deletedCount) throw memberNotFound();
   await endAllSessions(id);
+}
+
+/** Lets a member paused by a password reset sign in again. */
+export async function restoreMember(owner, id) {
+  const { matchedCount } = await User.updateOne({ _id: id, memberOf: owner._id }, { $set: { pausedAt: null } });
+  if (!matchedCount) throw memberNotFound();
 }
 
 export const cancelInvitation = (owner, id) =>

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { confirmIdentity } from '../services/accountService.js';
 import { BUSINESS_SCOPE, GMAIL_SCOPE, GoogleError } from '../services/googleApi.js';
 import {
   GoogleSignInError,
@@ -44,6 +45,21 @@ export function googleController(config, deps) {
   };
   const toClient = (path) => `${config.google.appUrl}${path}`;
 
+  /** Remembers the request in a signed cookie, and returns Google's address for it. */
+  function beginGoogle(res, { mode, owner, timeZone, sameSite = stateCookie.sameSite }) {
+    const state = randomBytes(24).toString('base64url');
+    const verifier = randomBytes(32).toString('base64url');
+    const pending = { purpose: 'google', mode, state, verifier, timeZone, userId: owner ? String(owner._id) : null };
+    const token = jwt.sign(pending, config.jwtSecret, { expiresIn: `${STATE_MINUTES}m` });
+    res.cookie(STATE_COOKIE, token, { ...stateCookie, sameSite, maxAge: STATE_MINUTES * 60 * 1000 });
+    return google.authorizeUrl({
+      state,
+      challenge: createHash('sha256').update(verifier).digest('base64url'),
+      access: ACCESS[mode],
+      loginHint: mode === 'gmail' ? owner.email : undefined,
+    });
+  }
+
   return {
     status(_req, res) {
       res.json({ data: { enabled: Boolean(google), appUrl: config.google?.appUrl ?? null } });
@@ -56,33 +72,28 @@ export function googleController(config, deps) {
 
     async start(req, res) {
       const mode = Object.hasOwn(PAGES, req.query.mode) ? req.query.mode : 'signin';
-      const state = randomBytes(24).toString('base64url');
-      const verifier = randomBytes(32).toString('base64url');
+      // Needs the owner's password, which must never be in an address; see `connect`.
+      if (mode === 'connect') return res.redirect(toClient(PAGES.connect));
       const needsSession = Boolean(SIGNED_IN_MODES[mode]);
       const session = needsSession ? await findSession(req.cookies[SESSION_COOKIE], config) : null;
       if (needsSession && !session) return res.redirect(toClient('/sign-in'));
       if (session?.actor.memberOf) return res.redirect(toClient('/'));
       const timeZone = String(req.query.timeZone ?? '');
-      const pending = {
-        purpose: 'google',
-        mode,
-        state,
-        verifier,
-        timeZone: isTimeZone(timeZone) ? timeZone : 'Asia/Kolkata',
-        userId: session ? String(session.owner._id) : null,
-      };
-
-      const token = jwt.sign(pending, config.jwtSecret, { expiresIn: `${STATE_MINUTES}m` });
-      res.cookie(STATE_COOKIE, token, { ...stateCookie, maxAge: STATE_MINUTES * 60 * 1000 });
-      const challenge = createHash('sha256').update(verifier).digest('base64url');
       res.redirect(
-        google.authorizeUrl({
-          state,
-          challenge,
-          access: ACCESS[mode],
-          loginHint: mode === 'gmail' ? session.owner.email : undefined,
+        beginGoogle(res, {
+          mode,
+          owner: session?.owner,
+          timeZone: isTimeZone(timeZone) ? timeZone : 'Asia/Kolkata',
         }),
       );
+    },
+
+    /** Also links a Google sign-in, so it asks for the password. The browser then opens `url`. */
+    async connect(req, res) {
+      await confirmIdentity(req.user, req.validated.currentPassword, req.signedInAt);
+      // Browsers only keep a cookie from another site's background request if it is `none`.
+      const sameSite = config.cookieSameSite === 'none' ? 'none' : 'lax';
+      res.json({ data: { url: beginGoogle(res, { mode: 'connect', owner: req.user, sameSite }) } });
     },
 
     /** A browser navigation, so every outcome is a redirect rather than JSON. */

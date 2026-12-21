@@ -83,7 +83,7 @@ it('confirms an email address from its link', async () => {
 describe('team', () => {
   async function team() {
     const owner = await signedIn();
-    const invited = await owner.post('/api/settings/team/invitations').send({ email: 'Sam@example.com' });
+    const invited = await owner.post('/api/settings/team/invitations').send({ email: 'Sam@example.com', currentPassword: 'correct-horse' });
     const member = request.agent(app);
     const { token } = invited.body.data;
     const joined = await member.post('/api/auth/join').send({ token, name: 'Sam', password: 'sams-password' });
@@ -137,10 +137,105 @@ describe('team', () => {
     expect((await member.get('/api/leads')).status).toBe(401);
   });
 
+  it('asks for the password before inviting anyone, and limits guesses', async () => {
+    const owner = await signedIn();
+    await signedIn({ email: 'taken@example.com' });
+    const invite = (body, agent = owner) => agent.post('/api/settings/team/invitations').send(body);
+    // The same answer for a taken address, so it does not reveal who has an account.
+    for (const email of ['new@example.com', 'taken@example.com']) {
+      for (const extra of [{}, { currentPassword: 'wrong-one' }]) {
+        const res = await invite({ email, ...extra });
+        expect([res.status, Object.keys(res.body.error.fields)]).toEqual([400, ['currentPassword']]);
+      }
+    }
+    expect((await owner.get('/api/settings/team')).body.data.invites).toEqual([]);
+
+    const limited = request.agent(createApp({ ...testConfig, authRateLimit: 1 }));
+    await limited.post('/api/auth/login').send({ email: 'asha@example.com', password: 'correct-horse' });
+    await RateLimit.deleteMany({});
+    const guess = { email: 'new@example.com', currentPassword: 'wrong-one' };
+    expect((await invite(guess, limited)).status).toBe(400);
+    expect((await invite(guess, limited)).status).toBe(429);
+  });
+
+  it('lets a Google-only owner invite only just after signing in', async () => {
+    const owner = await signedIn();
+    await User.updateOne({}, { $unset: { passwordHash: 1 }, $set: { googleSub: 'g-1' } });
+    const invite = () => owner.post('/api/settings/team/invitations').send({ email: 'new@example.com' });
+    await Session.updateMany({}, { $set: { createdAt: new Date(Date.now() - 11 * 60_000) } });
+    expect((await invite()).body.error.code).toBe('RECENT_SIGN_IN_REQUIRED');
+    await Session.updateMany({}, { $set: { createdAt: new Date() } });
+    expect((await invite()).status).toBe(201);
+  });
+
+  describe('when the owner resets a forgotten password', () => {
+    const signIn = (email, password) => post('/login', { email, password });
+    async function reset(email, password) {
+      const count = mail.length;
+      await post('/forgot', { email });
+      await vi.waitFor(() => expect(mail.length).toBeGreaterThan(count));
+      const message = mail.findLast(({ to, subject }) => to === email && subject.startsWith('Reset'));
+      expect((await post('/reset', { token: tokenIn(message), password })).status).toBe(204);
+    }
+    const settled = () => nextMail(2); // both confirmation emails, so later ones can be counted
+
+    it('locks out members and pending invitations until the owner allows them', async () => {
+      const { owner, member } = await team();
+      await settled();
+      const pending = await owner
+        .post('/api/settings/team/invitations')
+        .send({ email: 'later@example.com', currentPassword: 'correct-horse' });
+      expect(pending.status).toBe(201);
+
+      await reset('asha@example.com', 'battery-staple');
+      expect((await member.get('/api/leads')).status).toBe(401);
+      expect((await signIn('sam@example.com', 'sams-password')).body.error.code).toBe('MEMBER_PAUSED');
+      expect((await signIn('sam@example.com', 'wrong-password')).status).toBe(401);
+      const { token } = pending.body.data;
+      expect((await post('/join', { token, name: 'Eve', password: 'eves-password' })).status).toBe(400);
+
+      const again = request.agent(app);
+      await again.post('/api/auth/login').send({ email: 'asha@example.com', password: 'battery-staple' });
+      const { members, invites } = (await again.get('/api/settings/team')).body.data;
+      expect([members[0].paused, invites]).toEqual([true, []]);
+
+      const path = `/api/settings/team/members/${members[0].id}/restore`;
+      const stranger = await signedIn({ email: 'stranger@example.com' });
+      expect((await stranger.post(path)).status).toBe(404);
+      expect((await signIn('sam@example.com', 'sams-password')).status).toBe(403);
+      expect((await again.post(path)).body.data.members[0].paused).toBe(false);
+      expect((await signIn('sam@example.com', 'sams-password')).status).toBe(200);
+    });
+
+    it('refuses a paused member’s session even if one is left over', async () => {
+      const { member } = await team();
+      await User.updateOne({ email: 'sam@example.com' }, { $set: { pausedAt: new Date() } });
+      expect((await member.get('/api/leads')).status).toBe(401);
+    });
+
+    it('does not let a paused member back in by resetting their own password', async () => {
+      const { owner } = await team();
+      await settled();
+      await reset('asha@example.com', 'battery-staple');
+      await reset('sam@example.com', 'sams-new-password');
+      expect((await signIn('sam@example.com', 'sams-new-password')).body.error.code).toBe('MEMBER_PAUSED');
+      expect((await owner.get('/api/auth/me')).status).toBe(401);
+      expect((await signIn('asha@example.com', 'battery-staple')).status).toBe(200);
+    });
+
+    it('leaves members alone after a normal password change', async () => {
+      const { owner, member } = await team();
+      const change = { currentPassword: 'correct-horse', newPassword: 'battery-staple' };
+      expect((await owner.put('/api/settings/password').send(change)).status).toBe(200);
+      expect((await member.get('/api/leads')).status).toBe(200);
+    });
+  });
+
   it('refuses existing accounts and cancelled invitations', async () => {
     const owner = await signedIn();
     await signedIn({ email: 'taken@example.com' });
-    const invite = (email) => owner.post('/api/settings/team/invitations').send({ email });
+    const invite = (email, currentPassword = 'correct-horse') =>
+      owner.post('/api/settings/team/invitations').send({ email, currentPassword });
     expect((await invite('taken@example.com')).status).toBe(409);
     const { token, team: current } = (await invite('new@example.com')).body.data;
     expect((await post('/invitation', { token })).body.data).toEqual({ email: 'new@example.com', businessName: 'Asha Repairs' });
